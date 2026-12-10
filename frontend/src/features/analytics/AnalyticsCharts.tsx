@@ -1,4 +1,5 @@
 import type { AnalyticsDay, AnalyticsReport } from './analyticsApi'
+import { analyticsProviderLabels } from './analyticsApi'
 import { Card } from '../../shared/ui'
 import { formatVnd } from '../booking/types'
 
@@ -82,9 +83,10 @@ function trend(days: AnalyticsDay[], key: 'demoPaymentVolume' | 'reservations' |
 
 export function AnalyticsCharts({ report }: { report: AnalyticsReport }) {
   const { totals, days } = report
+  const provider = analyticsProviderLabels[report.paymentProvider ?? 'DEMO']
   const longPeriod = days.length > 31
   return <div className="revenue-chart-grid">
-    <Chart title="Xu hướng thanh toán demo" hint={longPeriod ? 'Theo tháng phát sinh thanh toán · VND' : 'Theo ngày phát sinh thanh toán · VND'}
+    <Chart title={"Xu hướng thanh toán " + provider} hint={longPeriod ? 'Theo tháng phát sinh thanh toán · VND' : 'Theo ngày phát sinh thanh toán · VND'}
       points={trend(days, 'demoPaymentVolume', longPeriod)} type="line" money zeroIsData={totals.demoSettlements > 0} />
     <Chart title="Trạng thái đặt phòng" hint="Trạng thái hiện tại của các đơn được tạo trong kỳ."
       points={[
@@ -92,7 +94,7 @@ export function AnalyticsCharts({ report }: { report: AnalyticsReport }) {
         { label: 'Hoàn tất', value: totals.completed }, { label: 'Đã hủy', value: totals.cancelled },
         { label: 'Hết hạn', value: totals.expired },
       ]} type="donut" />
-    <Chart title="Thanh toán demo theo hạng phòng" hint="Giao dịch thành công theo hạng phòng đã đặt."
+    <Chart title={"Thanh toán " + provider + " theo hạng phòng"} hint="Giao dịch thành công theo hạng phòng đã đặt."
       points={report.roomTypes.map(type => ({ label: type.name, value: type.demoPaymentVolume }))} type="bars" money zeroIsData={totals.demoSettlements > 0} />
     <Chart title="Đặt phòng theo tháng" hint="Số đơn tạo trong kỳ, nhóm theo tháng."
       points={trend(days, 'reservations', true)} type="line" />

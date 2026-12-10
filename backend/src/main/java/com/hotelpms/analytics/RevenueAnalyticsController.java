@@ -1,6 +1,8 @@
 package com.hotelpms.analytics;
 
+import com.hotelpms.payment.entity.PaymentProvider;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
@@ -24,8 +26,9 @@ class RevenueAnalyticsController {
     @GetMapping
     RevenueAnalytics report(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) Long roomTypeId) {
-        return analytics.report(from, to, roomTypeId);
+            @RequestParam(required = false) Long roomTypeId,
+            @RequestParam(defaultValue = "DEMO") PaymentProvider paymentProvider) {
+        return analytics.report(from, to, roomTypeId, paymentProvider);
     }
 
     @GetMapping("/room-types")
@@ -34,9 +37,12 @@ class RevenueAnalyticsController {
     @GetMapping(value = "/export.csv", produces = "text/csv;charset=UTF-8")
     ResponseEntity<String> csv(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) Long roomTypeId) {
-        var report = analytics.report(from, to, roomTypeId);
-        var csv = new StringBuilder("hotel_date,room_type_id,reservations_created,cancellations_recorded,demo_payment_volume_vnd\r\n");
+            @RequestParam(required = false) Long roomTypeId,
+            @RequestParam(defaultValue = "DEMO") PaymentProvider paymentProvider) {
+        var report = analytics.report(from, to, roomTypeId, paymentProvider);
+        var providerColumn = paymentProvider == PaymentProvider.VNPAY ? "vnpay_sandbox" : paymentProvider.name().toLowerCase(Locale.ROOT);
+        var csv = new StringBuilder("hotel_date,room_type_id,reservations_created,cancellations_recorded,")
+                .append(providerColumn).append("_payment_volume_vnd\r\n");
         var type = roomTypeId == null ? "" : roomTypeId.toString();
         for (var day : report.days()) {
             csv.append(day.date()).append(',').append(type).append(',').append(day.reservations()).append(',')

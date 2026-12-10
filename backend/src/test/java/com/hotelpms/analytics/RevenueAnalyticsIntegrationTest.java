@@ -86,6 +86,7 @@ class RevenueAnalyticsIntegrationTest {
         payment(87011, "SUCCEEDED", "ok", 1850000, "2024-12-31T17:00Z");
         payment(87014, "SUCCEEDED", "zero", 0, "2024-12-29T03:00Z");
         payment(87015, "SUCCEEDED", "after", 400000, "2025-01-01T17:00Z");
+        jdbc.update("UPDATE payment_attempts SET provider = 'VNPAY' WHERE booking_id = 87015");
 
         mvc.perform(get(PATH).param("from", "2024-12-31").param("to", "2025-01-01").param("roomTypeId", "87001")
                         .header("Authorization", auth(87001)))
@@ -107,6 +108,15 @@ class RevenueAnalyticsIntegrationTest {
                 .andExpect(jsonPath("$.roomTypes[0].id").value(87001))
                 .andExpect(jsonPath("$.membershipDistribution.VIP").value(1))
                 .andExpect(jsonPath("$.comparison.demoPaymentVolume").value(0));
+        mvc.perform(get(PATH).param("from", "2025-01-02").param("to", "2025-01-02")
+                        .param("roomTypeId", "87001").param("paymentProvider", "VNPAY").header("Authorization", auth(87001)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentProvider").value("VNPAY"))
+                .andExpect(jsonPath("$.totals.demoSettlements").value(1))
+                .andExpect(jsonPath("$.totals.demoPaymentVolume").value(400000));
+        mvc.perform(get(PATH + "/export.csv").param("from", "2025-01-02").param("to", "2025-01-02")
+                        .param("roomTypeId", "87001").param("paymentProvider", "VNPAY").header("Authorization", auth(87001)))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("vnpay_sandbox_payment_volume_vnd")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("2025-01-02,87001,0,0,400000.00")));
         mvc.perform(get(PATH + "/export.csv").param("from", "2024-12-31").param("to", "2025-01-01")
                         .param("roomTypeId", "87001").header("Authorization", auth(87001)))
                 .andExpect(status().isOk())

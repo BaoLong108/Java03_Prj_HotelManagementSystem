@@ -1,6 +1,8 @@
 import { apiRequest } from '../../shared/api/client'
 
-export type AnalyticsFilter = { from: string; to: string; roomTypeId?: number }
+export const analyticsProviderLabels = { DEMO: 'demo', VNPAY: 'VNPay Sandbox', ZERO_PAYABLE: 'tất toán 0 ₫' } as const
+export type AnalyticsProvider = keyof typeof analyticsProviderLabels
+export type AnalyticsFilter = { from: string; to: string; roomTypeId?: number; paymentProvider?: AnalyticsProvider }
 export type AnalyticsDay = { date: string; reservations: number; cancellations: number; demoPaymentVolume: number }
 export type AnalyticsRoomType = { id: number; name: string; reservations: number; demoPaymentVolume: number }
 export type AnalyticsReport = AnalyticsFilter & {
@@ -21,6 +23,7 @@ const path = '/api/v1/admin/analytics'
 function params(filter: AnalyticsFilter) {
   const query = new URLSearchParams({ from: filter.from, to: filter.to })
   if (filter.roomTypeId) query.set('roomTypeId', String(filter.roomTypeId))
+  if (filter.paymentProvider && filter.paymentProvider !== 'DEMO') query.set('paymentProvider', filter.paymentProvider)
   return query
 }
 

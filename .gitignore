@@ -9,3 +9,17 @@ frontend/src/assets/hero.png
 
 # Personal development logs
 docs/booking-dev-log.md
+
+# Local deployment credentials and machine-specific overrides
+/.secrets/
+/backend/.secrets/
+/frontend/.secrets/
+/compose.override.yaml
+
+# Generated verification output and local QA evidence
+/frontend/coverage/
+/frontend/.vite/
+/frontend/playwright-report/
+/frontend/test-results/
+/docs/screenshots/
+/outputs/sprint-*-review/

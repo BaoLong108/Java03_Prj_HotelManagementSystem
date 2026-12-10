@@ -44,6 +44,8 @@ Compose dùng named volume `postgres_data` để giữ dữ liệu. `docker comp
 
 Kịch bản demo, kiểm thử, giới hạn và cách xem log: [hướng dẫn Sprint 3–4](docs/sprint34-long-handover.md).
 
+Hướng dẫn chạy server và tạo Admin đầu tiên có trong [Triển khai](docs/deployment.md).
+
 ## Chạy local
 
 Yêu cầu: Java 21+, Node.js 22.12+, Docker Compose. Repo có Maven Wrapper nên không cần cài Maven.
@@ -65,6 +67,8 @@ Profile `dev` tạo ba tài khoản: `customer@hotel-pms.test`, `staff@hotel-pms
 backend:  ./mvnw verify       (Windows: .\mvnw.cmd verify)
 frontend: npm ci && npm run lint && npm test && npm run build
 ```
+
+Trong CI, job `compose-demo` tạo booking và thanh toán demo trên PostgreSQL riêng của lần chạy. Job khởi động lại stack, sao lưu bằng `pg_dump`, rồi dùng `pg_restore` để phục hồi vào database thứ hai. API đọc lại cùng mã booking, số tiền đã xác nhận, PDF và ảnh bìa ở cả hai lần kiểm tra. Kết quả nằm trong bước “Verify persisted booking, PDF and cover image after restart and restore”.
 
 Backend test dùng PostgreSQL 17 tạm thời qua embedded-postgres, tự khởi động và dừng nên không cần Docker để chạy test. CI dùng PostgreSQL service qua `TEST_DB_URL`, `TEST_DB_USER`, `TEST_DB_PASSWORD`. Các test kiểm tra migration, entity, seed, đăng ký/đăng nhập, email trùng đồng thời và token sai/hết hạn. Cần mạng ở lần đầu để Maven tải thư viện và binary PostgreSQL.
 

@@ -1,6 +1,7 @@
 package com.hotelpms.auth.config;
 
 import com.hotelpms.auth.entity.CustomerProfile;
+import com.hotelpms.auth.entity.DemoAccountEmails;
 import com.hotelpms.auth.entity.RoleCode;
 import com.hotelpms.auth.entity.User;
 import com.hotelpms.auth.repository.CustomerProfileRepository;
@@ -45,9 +46,9 @@ public class DemoDataSeeder implements ApplicationRunner {
         if (!DEFAULT_DEMO_PASSWORD.equals(demoPassword) && !new PasswordValidator().isValid(demoPassword, null)) {
             throw new IllegalArgumentException("DEMO_SEED_PASSWORD must satisfy the registration password policy");
         }
-        seed("customer@hotel-pms.test", "Demo Customer", RoleCode.CUSTOMER);
-        seed("staff@hotel-pms.test", "Demo Staff", RoleCode.STAFF);
-        seed("admin@hotel-pms.test", "Demo Admin", RoleCode.ADMIN);
+        seed(DemoAccountEmails.CUSTOMER, "Demo Customer", RoleCode.CUSTOMER);
+        seed(DemoAccountEmails.STAFF, "Demo Staff", RoleCode.STAFF);
+        seed(DemoAccountEmails.ADMIN, "Demo Admin", RoleCode.ADMIN);
     }
 
     private void seed(String email, String name, RoleCode code) {

@@ -31,6 +31,14 @@ management:
       exposure:
         include: health
 app:
+  auth:
+    rate-limit:
+      enabled: ${AUTH_RATE_LIMIT_ENABLED:false}
+  admin-bootstrap:
+    enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
+    email: ${ADMIN_BOOTSTRAP_EMAIL:}
+    password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+    name: ${ADMIN_BOOTSTRAP_NAME:}
   confirmation-mail:
     enabled: ${CONFIRMATION_MAIL_ENABLED:false}
     from: ${CONFIRMATION_MAIL_FROM:hotel-pms@example.test}

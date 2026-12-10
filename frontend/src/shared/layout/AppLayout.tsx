@@ -15,7 +15,7 @@ const titles: Record<string, string> = {
   '/staff/rooms': 'Sơ đồ tầng', '/admin': 'Quản trị khách sạn', '/admin/rooms': 'Danh mục phòng', '/admin/rate-calendar': 'Lịch giá phòng',
   '/staff/check-in-requests': 'Yêu cầu nhận phòng', '/admin/analytics': 'Phân tích doanh thu',
   '/staff/room-blocks': 'Chặn và mở phòng',
-  '/admin/booking-export': 'Xuất lịch đặt phòng',
+  '/admin/booking-export': 'Xuất lịch đặt phòng', '/admin/payment-reconciliation': 'Đối soát thanh toán',
   '/payment-return': 'Kết quả thanh toán',
   '/staff/support': 'Hỗ trợ khách hàng', '/admin/support/faq': 'FAQ và chính sách khách sạn',
   '/admin/members': 'Thành viên & chính sách', '/admin/settings': 'Cài đặt', '/ui-kit': 'Thư viện giao diện', '/403': 'Không đủ quyền',
@@ -100,6 +100,7 @@ const workspaceNav: NavItem[] = [
   { to: '/admin/rate-calendar', label: 'Lịch giá phòng', icon: 'calendar', admin: true },
   { to: '/admin/analytics', label: 'Phân tích doanh thu', icon: 'chart', admin: true },
   { to: '/admin/booking-export', label: 'Xuất lịch đặt phòng', icon: 'download', admin: true },
+  { to: '/admin/payment-reconciliation', label: 'Đối soát thanh toán', icon: 'wallet', admin: true },
   { to: '/admin/members', label: 'Thành viên', icon: 'users', admin: true }, { to: '/admin/settings', label: 'Cài đặt', icon: 'settings', admin: true },
   { to: '/admin/support/faq', label: 'FAQ và chính sách', icon: 'settings', admin: true },
 ]

@@ -42,7 +42,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/support/ai/message").permitAll()
                         .requestMatchers("/api/v1/support/conversations/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/v1/staff/support/**").hasAnyRole("STAFF", "ADMIN")
-                        .requestMatchers("/api/v1/admin/support/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/support/**", "/api/v1/admin/staff/**",
+                                "/api/v1/admin/staff", "/api/v1/admin/payment-reconciliation/**",
+                                "/api/v1/admin/payment-reconciliation").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/staff/dashboard").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/availability", "/api/v1/payments/vnpay/status").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay/checkout", "/api/v1/payments/zero").hasRole("CUSTOMER")

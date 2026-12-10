@@ -6,6 +6,7 @@ import com.hotelpms.auth.dto.RegisterRequest;
 import com.hotelpms.auth.dto.UserResponse;
 import com.hotelpms.auth.service.AuthService;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,15 +22,24 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
     private final AuthService auth;
 
-    public AuthController(AuthService auth) { this.auth = auth; }
+    private final AuthRateLimit limit;
+
+    public AuthController(AuthService auth, AuthRateLimit limit) {
+        this.auth = auth;
+        this.limit = limit;
+    }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request,
+            HttpServletRequest http) {
+        limit.requireAllowance("register", http.getRemoteAddr(), 8);
         return ResponseEntity.status(HttpStatus.CREATED).body(auth.register(request));
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+    public AuthResponse login(@Valid @RequestBody LoginRequest request,
+            HttpServletRequest http) {
+        limit.requireAllowance("login", http.getRemoteAddr(), 30);
         return auth.login(request);
     }
 

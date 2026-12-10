@@ -1,6 +1,17 @@
-target
-.git
-.env*
-*.log
-*.iml
-.idea
+# Maven builds from the wrapper, the POM, and src.
+**
+!.mvn/
+!.mvn/wrapper/
+!.mvn/wrapper/maven-wrapper.properties
+!mvnw
+!pom.xml
+!src/
+!src/main/
+!src/main/**
+!src/test/
+!src/test/**
+**/.env
+**/.env.*
+**/.secrets
+**/.secrets/**
+**/*.log

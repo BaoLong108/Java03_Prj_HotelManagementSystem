@@ -1,5 +1,6 @@
 package com.hotelpms.analytics;
 
+import com.hotelpms.payment.entity.PaymentProvider;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -8,7 +9,7 @@ import java.util.Map;
 public record RevenueAnalytics(
         LocalDate from, LocalDate to, String hotelZone, Long roomTypeId,
         Totals totals, Inventory inventory, List<Day> days, List<RoomType> roomTypes,
-        Map<String, Long> membershipDistribution, Comparison comparison
+        Map<String, Long> membershipDistribution, Comparison comparison, PaymentProvider paymentProvider
 ) {
     public record Totals(
             long reservations, long pendingPayments, long confirmed, long completed, long cancelled, long expired,

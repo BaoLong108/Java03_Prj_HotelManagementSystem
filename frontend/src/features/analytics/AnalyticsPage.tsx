@@ -5,8 +5,8 @@ import { Alert, Button, Card, Field, PageHeader, Select, Skeleton } from '../../
 import { Icon } from '../../shared/ui/Icon'
 import { formatVnd } from '../booking/types'
 import { addDays, displayDate, hotelToday, validDate } from '../rooms/search'
-import { analyticsApi } from './analyticsApi'
-import type { AnalyticsFilter, AnalyticsReport, AnalyticsRoomType } from './analyticsApi'
+import { analyticsApi, analyticsProviderLabels } from './analyticsApi'
+import type { AnalyticsFilter, AnalyticsProvider, AnalyticsReport, AnalyticsRoomType } from './analyticsApi'
 import { AnalyticsCharts } from './AnalyticsCharts'
 import './analytics.css'
 
@@ -81,7 +81,7 @@ export function AnalyticsPage() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `analytics-${filter.from}-${filter.to}.csv`
+      link.download = `analytics-${filter.paymentProvider ?? 'DEMO'}-${filter.from}-${filter.to}.csv`
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) { setExportError(errorMessage(error)) }
@@ -89,14 +89,14 @@ export function AnalyticsPage() {
   }
 
   return <div className="revenue-page">
-    <PageHeader eyebrow="REVENUE ANALYTICS" title="Phân tích doanh thu" description="Theo dõi giá trị đặt phòng, thanh toán demo và mức sử dụng phòng."
+    <PageHeader eyebrow="REVENUE ANALYTICS" title="Phân tích doanh thu" description="Theo dõi giá trị đặt phòng, thanh toán theo từng kênh và mức sử dụng phòng."
       action={<Button variant="secondary" onClick={download} disabled={!result} busy={exporting}><Icon name="download" size={17} />Xuất CSV</Button>} />
     <Card className="revenue-filter"><form onSubmit={submit}>
       <Select label="Kỳ báo cáo" value={preset} onChange={event => {
         const value = event.target.value
         setPreset(value)
         if (value === 'custom') return
-        const next = { ...dates(value), roomTypeId: draft.roomTypeId }
+        const next = { ...draft, ...dates(value) }
         setDraft(next)
         apply(next)
       }}>{presets.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</Select>
@@ -109,6 +109,15 @@ export function AnalyticsPage() {
         setDraft(next)
         if (preset !== 'custom') apply(next)
       }}><option value="">Tất cả hạng phòng</option>{types.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}</Select>
+      <Select label="Kênh thanh toán" value={draft.paymentProvider ?? 'DEMO'} onChange={event => {
+        const next = { ...draft, paymentProvider: event.target.value as AnalyticsProvider }
+        setDraft(next)
+        if (preset !== 'custom') apply(next)
+      }}>
+        <option value="DEMO">Thanh toán demo</option>
+        <option value="VNPAY">VNPay Sandbox</option>
+        <option value="ZERO_PAYABLE">Tất toán 0 ₫</option>
+      </Select>
       {preset === 'custom' && <Button type="submit">Áp dụng</Button>}
     </form><p className="small muted">{displayDate(filter.from)} – {displayDate(filter.to)} · Giờ Việt Nam (UTC+7)</p></Card>
     {filterError && <Alert>{filterError}</Alert>}
@@ -122,10 +131,11 @@ export function AnalyticsPage() {
 
 function Kpis({ report }: { report: AnalyticsReport }) {
   const { totals, inventory, comparison } = report
+  const provider = analyticsProviderLabels[report.paymentProvider ?? 'DEMO']
   const value = (value: number | null, format: (value: number) => string) => value === null ? 'Không có dữ liệu' : format(value)
   const kpis = [
-    { title: 'Giá trị đặt phòng xác nhận', amount: formatVnd(totals.confirmedBookingValue), hint: 'Thanh toán demo thành công trong kỳ cho đơn đang xác nhận hoặc đã hoàn tất.' },
-    { title: 'Lượng thanh toán demo', amount: formatVnd(totals.demoPaymentVolume), hint: 'Mọi giao dịch demo thành công theo ngày thanh toán. Số liệu mô phỏng.',
+    { title: 'Giá trị đặt phòng xác nhận', amount: formatVnd(totals.confirmedBookingValue), hint: `Thanh toán ${provider} thành công trong kỳ cho đơn đang xác nhận hoặc đã hoàn tất.` },
+    { title: `Lượng thanh toán ${provider}`, amount: formatVnd(totals.demoPaymentVolume), hint: 'Giao dịch thành công theo ngày thanh toán của kênh đã chọn.',
       compare: comparison && `Kỳ trước (${displayDate(comparison.from)} – ${displayDate(comparison.to)}): ${formatVnd(comparison.demoPaymentVolume)}` },
     { title: 'Tổng đơn đặt phòng', amount: count.format(totals.reservations), hint: 'Tất cả đơn theo ngày tạo, gồm giữ chỗ và các trạng thái cuối.' },
     { title: 'Tỷ lệ đêm đã đặt (ước tính)', amount: value(inventory.bookedUtilization, percent),
@@ -134,9 +144,9 @@ function Kpis({ report }: { report: AnalyticsReport }) {
     { title: 'ADR · Giá bình quân mỗi đêm', amount: 'Không có dữ liệu', hint: 'Cần số đêm khách thực tế ở và doanh thu đủ điều kiện.' },
     { title: 'RevPAR · Doanh thu trên phòng khả dụng', amount: 'Không có dữ liệu', hint: 'Cần doanh thu đủ điều kiện và lịch sử công suất đáng tin cậy.' },
     { title: 'Tỷ lệ hủy', amount: value(totals.cancellationRate, percent), hint: 'Đơn đã hủy chia cho tổng đơn tạo trong kỳ.' },
-    { title: 'Giá trị đơn demo bình quân', amount: value(totals.averageDemoBookingValue, formatVnd), hint: 'Thanh toán demo thành công chia cho số đơn đã thanh toán demo, gồm đơn 0 ₫.' },
-    { title: 'Ưu đãi hạng thành viên', amount: formatVnd(totals.membershipDiscount), hint: 'Giá trị giảm theo snapshot của đơn thanh toán demo trong kỳ.' },
-    { title: 'Ưu đãi voucher', amount: formatVnd(totals.voucherDiscount), hint: 'Giá trị thực giảm theo snapshot của đơn thanh toán demo trong kỳ.' },
+    { title: `Giá trị đơn ${provider} bình quân`, amount: value(totals.averageDemoBookingValue, formatVnd), hint: 'Tổng giá trị chia cho số giao dịch thành công của kênh đã chọn.' },
+    { title: 'Ưu đãi hạng thành viên', amount: formatVnd(totals.membershipDiscount), hint: 'Giá trị giảm theo snapshot của đơn thuộc kênh trong kỳ.' },
+    { title: 'Ưu đãi voucher', amount: formatVnd(totals.voucherDiscount), hint: 'Giá trị giảm theo snapshot của đơn thuộc kênh trong kỳ.' },
     { title: 'Đơn chờ thanh toán', amount: count.format(totals.pendingPayments), hint: 'Đơn tạo trong kỳ đang có trạng thái chờ thanh toán trên máy chủ.' },
     { title: 'Đơn đã xác nhận', amount: count.format(totals.confirmed), hint: 'Đơn tạo trong kỳ hiện đang ở trạng thái đã xác nhận.' },
   ]

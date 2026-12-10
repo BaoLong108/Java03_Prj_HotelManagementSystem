@@ -27,9 +27,10 @@ await build({ configFile: false, logLevel: 'silent', plugins: [{
 }], build: { ssr: 'tests/arrivals.entry.tsx', outDir: output, rollupOptions: {
   external: ['react', 'react-dom', 'react-router-dom', 'react/jsx-runtime'], output: { entryFileNames: 'entry.mjs' },
 } } })
-const { App, AnalyticsPage, analyticsApi, BookingTimelinePage, StaffCheckInPage, checkInApi, ToastProvider, auth, RoomInventoryItem, adminRoomApi } =
+const { App, AnalyticsPage, analyticsApi, BookingTimelinePage, StaffCheckInPage, checkInApi, ToastProvider, auth, RoomInventoryItem, adminRoomApi,
+  StaffPage, StaffAccountsPanel, PaymentReconciliationPage, operationsApi } =
   await import(pathToFileURL(resolve(output, 'entry.mjs')).href)
-const apis = [analyticsApi, checkInApi, adminRoomApi]
+const apis = [analyticsApi, checkInApi, adminRoomApi, operationsApi]
 const original = apis.map(api => ({ ...api }))
 after(async () => {
   if (!resolve(output).startsWith(modules + sep)) throw new Error('Unexpected test directory')
@@ -108,6 +109,59 @@ test('analytics formats authoritative values and reloads all charts on date and 
   await click(button(view, 'Áp dụng'))
   assert.deepEqual(requests.at(-1), { from: '2025-12-31', to: '2026-01-02', roomTypeId: 2 })
   assert.match(view.textContent, /Chưa có dữ liệu trong kỳ/)
+  await change(field(view, 'Kênh thanh toán'), 'VNPAY')
+  await click(button(view, 'Áp dụng'))
+  assert.deepEqual(requests.at(-1), { from: '2025-12-31', to: '2026-01-02', roomTypeId: 2, paymentProvider: 'VNPAY' })
+  assert.match(view.textContent, /Xu hướng thanh toán VNPay Sandbox/)
+})
+
+test('staff dashboard renders server counts including zero and waiting conversations', async t => {
+  operationsApi.dashboard = async () => ({
+    date: '2026-11-10', arrivals: 2, departures: 0, activeHolds: 3, pendingCheckIns: 1, blockedRooms: 4, waitingConversations: 5,
+  })
+  const view = await mount(t, StaffPage, '/staff', 'STAFF')
+  const cards = [...view.querySelectorAll('.stat-card')]
+  assert.equal(cards.length, 6)
+  assert.match(cards[0].textContent, /Đến hôm nay2/)
+  assert.match(cards[1].textContent, /Đi hôm nay0/)
+  assert.match(cards[5].textContent, /Khách đang chờ hỗ trợ5/)
+})
+
+test('staff accounts reflect the server result and show the audit actor', async t => {
+  const account = { id: 17, fullName: 'QA Staff', email: 'staff@example.test', active: true }
+  let calls = []
+  operationsApi.staff = async () => ({ items: [account], hasNext: false })
+  operationsApi.setStaffActive = async (id, active) => { calls = [id, active]; return { ...account, active } }
+  operationsApi.audit = async () => ({
+    items: [{ id: 1, staffId: 17, staffEmail: account.email, actorEmail: 'operator@example.test', action: 'LOCKED', at: time }],
+    hasNext: false,
+  })
+  const view = await mount(t, StaffAccountsPanel, '/admin/settings')
+  await click(button(view, 'Khóa'))
+  assert.deepEqual(calls, [17, false])
+  assert.ok(button(view, 'Mở khóa'))
+  await click(button(view, 'Nhật ký'))
+  assert.match(view.textContent, /operator@example\.test/)
+})
+
+test('payment review stores a note and shows the closed review without assigning a booking status', async t => {
+  const item = { attemptId: 88, bookingCode: 'BK-QA', reference: 'REF-QA', gatewayTransactionId: '123',
+    amount: 400000, receivedAt: time, bookingStatus: 'EXPIRED', note: null, resolvedAt: null, resolvedBy: null }
+  let saved
+  operationsApi.reconciliation = async resolved => ({
+    items: resolved ? (saved ? [{ ...item, note: saved.note, resolvedAt: time, resolvedBy: 1 }] : []) : (saved ? [] : [item]),
+    hasNext: false,
+  })
+  operationsApi.resolve = async (id, note) => { saved = { id, note } }
+  const view = await mount(t, PaymentReconciliationPage, '/admin/payment-reconciliation')
+  await click(button(view, 'Ghi kết quả'))
+  await change(field(view, 'Kết quả đối soát'), 'Đã kiểm tra với Sandbox')
+  await click(button(view, 'Lưu kết quả'))
+  assert.deepEqual(saved, { id: 88, note: 'Đã kiểm tra với Sandbox' })
+  assert.ok(!view.textContent.includes('BK-QA'))
+  await click(button(view, 'Đã đối soát'))
+  assert.match(view.textContent, /Đã hết hạn/)
+  assert.match(view.textContent, /Đã kiểm tra với Sandbox/)
 })
 
 test('analytics shows loading and retries a failed report', async t => {

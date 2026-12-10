@@ -30,7 +30,7 @@ class SecurityErrorAdviceTest {
     @BeforeEach
     void setup() {
         auth = mock(AuthService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth))
+        mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, org.mockito.Mockito.mock(com.hotelpms.auth.controller.AuthRateLimit.class)))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new ApiExceptionHandler()).build();
         Jwt principal = Jwt.withTokenValue("advice-test-only").header("alg", "HS256").subject("11").build();

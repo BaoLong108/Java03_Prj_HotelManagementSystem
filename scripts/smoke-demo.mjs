@@ -1,6 +1,7 @@
 // Run against an isolated test/demo database. Creates one account and one paid demo booking.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { recordRecoveryFixture } from './smoke-recovery.mjs'
 
 const base = (process.env.DEMO_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '')
 async function request(path, { token, body, status = 200 } = {}) {
@@ -55,4 +56,5 @@ await request('/api/v1/customers/me/membership', { status: 401 })
 await request('/api/v1/staff/room-calendar?from=2032-01-01&to=2032-01-08', { token, status: 403 })
 const pdf = await request(`/api/v1/bookings/${booking.bookingCode}/confirmation.pdf`, { token })
 assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), '%PDF-')
+if (process.env.PMS_SMOKE_RECEIPT) await recordRecoveryFixture(process.env.PMS_SMOKE_RECEIPT, confirmed, email)
 console.log(`PASS: SPA, health, register/login, availability/quote, hold, demo payment/replay, own bookings, membership RBAC, PDF (${booking.bookingCode})`)

@@ -19,6 +19,31 @@ public class DailyBookingService {
             String payableAmount, Contact customer) { }
     public record DailyResult(List<BookingRow> items, int limit, boolean truncated) { }
 
+    public record Dashboard(java.time.LocalDate date, long arrivals, long departures, long activeHolds,
+            long pendingCheckIns, long blockedRooms, long waitingConversations) { }
+
+    public Dashboard dashboard() {
+        var now = Instant.now();
+        var date = now.atZone(ReportFilters.ZONE).toLocalDate();
+        var begin = Timestamp.from(date.atStartOfDay(ReportFilters.ZONE).toInstant());
+        var end = Timestamp.from(date.plusDays(1).atStartOfDay(ReportFilters.ZONE).toInstant());
+        var current = Timestamp.from(now);
+        return jdbc.queryForObject("""
+                SELECT
+                    count(*) FILTER (WHERE status IN ('CONFIRMED', 'COMPLETED') AND start_at >= ? AND start_at < ?) AS arrivals,
+                    count(*) FILTER (WHERE status IN ('CONFIRMED', 'COMPLETED') AND end_at >= ? AND end_at < ?) AS departures,
+                    count(*) FILTER (WHERE status = 'PENDING_PAYMENT' AND hold_expires_at > ?) AS holds,
+                    (SELECT count(*) FROM check_in_requests r JOIN bookings b ON b.id = r.booking_id
+                     WHERE r.status = 'PENDING' AND b.status = 'CONFIRMED' AND b.end_at > ?) AS pending_checkins,
+                    (SELECT count(DISTINCT physical_room_id) FROM room_blocks
+                     WHERE released_at IS NULL AND start_at <= ? AND end_at > ?) AS blocked_rooms,
+                    (SELECT count(*) FROM support_conversations WHERE status = 'WAITING_STAFF') AS waiting_conversations
+                FROM bookings
+                """, (rs, row) -> new Dashboard(date, rs.getLong("arrivals"), rs.getLong("departures"),
+                rs.getLong("holds"), rs.getLong("pending_checkins"), rs.getLong("blocked_rooms"),
+                rs.getLong("waiting_conversations")), begin, end, begin, end, current, current, current, current);
+    }
+
     static Contact mask(String phone, String email) {
         String digits = Objects.toString(phone, "").replaceAll("[^0-9]", "");
         String address = Objects.toString(email, "");

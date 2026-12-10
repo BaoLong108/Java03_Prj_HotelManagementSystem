@@ -1,5 +1,8 @@
 export { default as App } from '../src/App'
 export { AnalyticsPage } from '../src/features/analytics/AnalyticsPage'
+export { StaffPage } from '../src/features/staff/WorkspacePages'
+export { StaffAccountsPanel, PaymentReconciliationPage } from '../src/features/staff/AdminOperations'
+export { operationsApi } from '../src/features/staff/operationsApi'
 export { analyticsApi } from '../src/features/analytics/analyticsApi'
 export { BookingTimelinePage } from '../src/features/checkin/BookingTimelinePage'
 export { checkInApi } from '../src/features/checkin/checkInApi'

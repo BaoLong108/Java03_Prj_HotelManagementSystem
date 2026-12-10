@@ -1,5 +1,6 @@
 package com.hotelpms.auth.config;
 
+import com.hotelpms.auth.entity.DemoAccountEmails;
 import java.net.URI;
 import java.util.Map;
 import org.springframework.boot.ApplicationArguments;
@@ -21,7 +22,7 @@ import org.springframework.beans.factory.annotation.Value;
 public class DevDemoPasswordReset implements ApplicationRunner {
     private static final String OPERATION = "demo-account-reset-2026-11-v1";
     private static final Map<String, String> ALLOWLIST = Map.of(
-            "admin@hotel-pms.test", "ADMIN", "staff@hotel-pms.test", "STAFF", "customer@hotel-pms.test", "CUSTOMER");
+            DemoAccountEmails.ADMIN, "ADMIN", DemoAccountEmails.STAFF, "STAFF", DemoAccountEmails.CUSTOMER, "CUSTOMER");
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final String expectedDatabase;

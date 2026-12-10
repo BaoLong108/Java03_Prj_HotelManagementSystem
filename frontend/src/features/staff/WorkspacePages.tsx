@@ -1,12 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Button, Card, DataTable, EmptyState, Field, LinkButton, PageHeader } from '../../shared/ui'
+import { Alert, Badge, Button, Card, LoadingState, PageHeader } from '../../shared/ui'
 import { Icon } from '../../shared/ui/Icon'
 import type { IconName } from '../../shared/ui/Icon'
 import { useServiceHealth } from '../../shared/api/health'
 import { useAuth } from '../auth/AuthProvider'
-import { addDays, displayDate, hotelToday, validDate } from '../rooms/search'
+import { displayDate, hotelToday } from '../rooms/search'
 import { RoomOperations } from './blocks/RoomOperations'
+import { errorMessage } from '../../shared/api/client'
+import { operationsApi } from './operationsApi'
+import type { StaffDashboard } from './operationsApi'
+import { StaffAccountsPanel } from './AdminOperations'
 
 function ServiceStatus() {
   const { status, retry } = useServiceHealth()
@@ -18,42 +22,39 @@ function ServiceStatus() {
 
 export function StaffPage() {
   const { user } = useAuth()
-  const stats: { label: string; icon: IconName; hint: string }[] = [
-    { label: 'Doanh thu', icon: 'wallet', hint: 'Tổng doanh thu được ghi nhận' }, { label: 'Đặt phòng', icon: 'calendar', hint: 'Tổng số đặt phòng' },
-    { label: 'Công suất phòng', icon: 'chart', hint: 'Tỷ lệ phòng được đặt' }, { label: 'RevPAR', icon: 'building', hint: 'Doanh thu trên phòng sẵn có' },
-    { label: 'Phòng khả dụng', icon: 'bed', hint: 'Theo lịch lưu trú' }, { label: 'Phòng đã đặt', icon: 'key', hint: 'Đặt phòng được xác nhận' },
-    { label: 'Chờ thanh toán', icon: 'clock', hint: 'Giữ chỗ còn hiệu lực' }, { label: 'Kỳ nghỉ hoàn tất', icon: 'check', hint: 'Trạng thái COMPLETED' },
+  const [dashboard, setDashboard] = useState<StaffDashboard | null>(null)
+  const [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    operationsApi.dashboard(controller.signal)
+      .then(data => { if (!controller.signal.aborted) setDashboard(data) })
+      .catch(reason => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
+    return () => controller.abort()
+  }, [reload])
+  const stats: { key: Exclude<keyof StaffDashboard, 'date'>; label: string; icon: IconName; hint: string }[] = [
+    { key: 'arrivals', label: 'Đến hôm nay', icon: 'calendar', hint: 'Booking theo lịch nhận phòng' },
+    { key: 'departures', label: 'Đi hôm nay', icon: 'check', hint: 'Booking theo lịch trả phòng' },
+    { key: 'activeHolds', label: 'Giữ phòng còn hiệu lực', icon: 'clock', hint: 'Booking đang chờ thanh toán' },
+    { key: 'pendingCheckIns', label: 'Yêu cầu nhận phòng', icon: 'key', hint: 'Đang chờ xử lý' },
+    { key: 'blockedRooms', label: 'Phòng đang chặn', icon: 'bed', hint: 'Lịch chặn đang có hiệu lực' },
+    { key: 'waitingConversations', label: 'Khách đang chờ hỗ trợ', icon: 'users', hint: 'Chưa có nhân viên nhận' },
   ]
-  return <><PageHeader eyebrow="PROPERTY OVERVIEW" title={`Chào ${user?.fullName.split(' ').at(-1) ?? 'bạn'}, một ngày làm việc mới.`} description="Tổng quan khách sạn và lối tắt đến những công việc hằng ngày." action={<span className="today-label"><Icon name="calendar" size={16} />{displayDate(hotelToday())}</span>} />
-    <div className="workspace-banner"><div><Icon name="info" /><p>Báo cáo vận hành chưa sẵn sàng. Các chỉ số chưa có dữ liệu được hiển thị bằng dấu “—”.</p></div><Badge>Đang chuẩn bị</Badge></div>
-    <div className="stats-grid">{stats.map((stat) => <Card className="stat-card" key={stat.label}><div><span>{stat.label}</span><Icon name={stat.icon} size={18} /></div><strong aria-label="Chưa có dữ liệu">—</strong><p>{stat.hint}</p></Card>)}</div>
-    <div className="workspace-dashboard-grid"><Card className="analytics-card"><div className="card-heading"><div><h2>Doanh thu & xu hướng đặt phòng</h2><p className="small muted">Tổng hợp theo kỳ báo cáo</p></div><Icon name="chart" /></div><EmptyState icon="chart" title="Biểu đồ sẽ xuất hiện khi có báo cáo" description="Chưa có số liệu doanh thu, công suất hoặc doanh thu theo loại phòng được xác nhận." /></Card>
-      <ServiceStatus /></div>
+  return <><PageHeader eyebrow="PROPERTY OVERVIEW" title={`Chào ${user?.fullName.split(' ').at(-1) ?? 'bạn'}, một ngày làm việc mới.`} description="Tổng quan khách sạn và lối tắt đến những công việc hằng ngày." action={<span className="today-label"><Icon name="calendar" size={16} />{displayDate(dashboard?.date ?? hotelToday())}</span>} />
+    {error ? <Alert>{error} <Button variant="ghost" onClick={() => { setError(''); setReload(value => value + 1) }}>Tải lại</Button></Alert>
+      : dashboard ? <div className="stats-grid">{stats.map(stat => <Card className="stat-card" key={stat.key}>
+        <div><span>{stat.label}</span><Icon name={stat.icon} size={18} /></div>
+        <strong>{dashboard[stat.key].toLocaleString('vi-VN')}</strong><p>{stat.hint}</p>
+      </Card>)}</div> : <LoadingState message="Đang tải số liệu vận hành…" />}
+    <ServiceStatus />
     <div className="section-heading"><h2>Công việc thường dùng</h2></div><div className="quick-grid">{[
       { to: '/staff/bookings', title: 'Quản lý đặt phòng', description: 'Tra cứu và theo dõi kỳ nghỉ', icon: 'calendar' as const },
       { to: '/staff/calendar', title: 'Lịch phòng', description: 'Xem lịch theo ngày và tuần', icon: 'clock' as const },
       { to: '/staff/rooms', title: 'Sơ đồ tầng', description: 'Theo dõi phân phòng và lịch chặn', icon: 'bed' as const },
       { to: '/staff/check-in-requests', title: 'Yêu cầu nhận phòng', description: 'Chuẩn bị đón khách theo giờ đến dự kiến', icon: 'key' as const },
+      { to: '/staff/support', title: 'Hỗ trợ khách hàng', description: 'Nhận và trả lời hội thoại đang chờ', icon: 'users' as const },
     ].map((item) => <Link className="quick-card" to={item.to} key={item.to}><span className="small-icon"><Icon name={item.icon} /></span><div><h3>{item.title}</h3><p>{item.description}</p></div><Icon name="arrow" size={17} /></Link>)}</div>
   </>
-}
-
-export function StaffBookingsPage() {
-  return <><PageHeader eyebrow="RESERVATIONS" title="Quản lý đặt phòng" description="Thông tin kỳ nghỉ và thanh toán trong cùng một không gian." action={<LinkButton to="/staff/calendar" variant="secondary"><Icon name="calendar" size={17} />Xem lịch phòng</LinkButton>} />
-    <Card className="table-card"><div className="card-heading"><h2>Danh sách đặt phòng</h2><Badge>Chưa sẵn sàng</Badge></div><DataTable caption="Danh sách đặt phòng khách sạn" columns={['Mã đặt phòng', 'Khách hàng', 'Loại phòng', 'Ngày đến / đi', 'Trạng thái', 'Thanh toán']}
-      empty={<EmptyState icon="calendar" title="Chưa thể tải đặt phòng" description="Dịch vụ đặt phòng chưa được mở. Tra cứu, bộ lọc và các thao tác được cấp quyền sẽ xuất hiện khi có dữ liệu." />} /></Card>
-    <div className="policy-note"><Icon name="shield" /><p>Việc xác nhận, hủy hoặc thay đổi đặt phòng chỉ được thực hiện khi máy chủ cho phép đối với đặt phòng đó.</p></div>
-  </>
-}
-
-export function CalendarPage() {
-  const [start, setStart] = useState(hotelToday)
-  const days = Array.from({ length: 7 }, (_, index) => addDays(start, index))
-  return <><PageHeader eyebrow="ROOM CALENDAR" title="Một góc nhìn cho cả tuần" description="Lịch đặt phòng và khoảng chặn phòng theo thời gian lưu trú." />
-    <Card className="calendar-card"><div className="calendar-toolbar"><Field label="Tuần bắt đầu từ" type="date" value={start} onChange={(event) => { if (validDate(event.target.value)) setStart(event.target.value) }} /><div className="button-row"><Button variant="secondary" onClick={() => setStart(addDays(start, -7))} aria-label="Tuần trước"><span className="rotate-arrow"><Icon name="arrow" size={17} /></span></Button><Button variant="secondary" onClick={() => setStart(hotelToday())}>Hôm nay</Button><Button variant="secondary" onClick={() => setStart(addDays(start, 7))} aria-label="Tuần sau"><Icon name="arrow" size={17} /></Button></div></div>
-      <div className="calendar-week" aria-label="Các ngày trong tuần đang xem">{days.map((day) => <div key={day} className={day === hotelToday() ? 'is-today' : ''}><span>{new Intl.DateTimeFormat('vi-VN', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))}</span><strong>{day.slice(8)}</strong><small>{day.slice(5, 7)}/{day.slice(0, 4)}</small></div>)}</div>
-      <EmptyState icon="calendar" title="Lịch phòng chưa có dữ liệu xác thực" description="Bạn có thể chuyển tuần để chọn khoảng xem. Danh sách phòng, booking và RoomBlock sẽ được tải khi dịch vụ lịch sẵn sàng; vùng trống không có nghĩa là còn phòng." />
-    </Card></>
 }
 
 export function RoomOperationsPage() {
@@ -68,8 +69,9 @@ export function AdminPage() {
   return <><PageHeader eyebrow="PROPERTY ADMINISTRATION" title="Quản trị khách sạn" description="Danh mục phòng, chính sách và cài đặt trong một không gian thống nhất." /><div className="admin-grid">{[
     { to: '/admin/rooms', icon: 'building' as const, title: 'Danh mục phòng', text: 'Loại phòng, phòng vật lý và giá cơ bản.' },
     { to: '/admin/rate-calendar', icon: 'calendar' as const, title: 'Lịch giá phòng', text: 'Xem và cấu hình giá từng đêm theo loại phòng.' },
-    { to: '/admin/analytics', icon: 'chart' as const, title: 'Phân tích doanh thu', text: 'Đặt phòng, thanh toán demo và mức sử dụng phòng.' },
+    { to: '/admin/analytics', icon: 'chart' as const, title: 'Phân tích doanh thu', text: 'Đặt phòng, số liệu theo kênh thanh toán và mức sử dụng phòng.' },
     { to: '/admin/members', icon: 'users' as const, title: 'Thành viên & chính sách', text: 'Hồ sơ khách hàng, lịch sử lưu trú và quyền lợi theo hạng.' },
+    { to: '/admin/payment-reconciliation', icon: 'wallet' as const, title: 'Đối soát thanh toán', text: 'Kiểm tra giao dịch VNPay được đánh dấu cần đối soát.' },
     { to: '/admin/settings', icon: 'settings' as const, title: 'Cài đặt khách sạn', text: 'Tài khoản nhân viên và cấu hình vận hành.' },
   ].map((item) => <Link to={item.to} className="admin-card" key={item.to}><span className="small-icon"><Icon name={item.icon} size={26} /></span><h2>{item.title}</h2><p className="muted">{item.text}</p><span className="text-link">Mở khu vực <Icon name="arrow" size={17} /></span></Link>)}</div><ServiceStatus /></>
 }
@@ -78,5 +80,5 @@ export { AdminRoomsPage } from '../rooms/AdminRoomsPage'
 
 export function AdminSettingsPage() {
   return <><PageHeader eyebrow="SETTINGS" title="Cài đặt khách sạn" description="Cấu hình và quyền truy cập cho nhóm vận hành." /><div className="settings-grid"><Card><h2>Quy tắc lưu trú hiện tại</h2><dl className="details-list"><div><dt>Phạm vi</dt><dd>Một khách sạn</dd></div><div><dt>Giờ đến</dt><dd>12:00</dd></div><div><dt>Giờ đi</dt><dd>10:00</dd></div><div><dt>Múi giờ hiển thị</dt><dd>Việt Nam (UTC+7)</dd></div><div><dt>Thời hạn giữ chỗ</dt><dd>15 phút từ máy chủ</dd></div></dl><p className="small muted">Thông tin tham chiếu theo cấu hình nghiệp vụ. Chưa hỗ trợ thay đổi trên giao diện.</p></Card>
-      <Card><EmptyState icon="shield" title="Quản lý nhân viên chưa sẵn sàng" description="Thêm tài khoản, thay đổi vai trò và khóa nhân viên sẽ được mở khi có dịch vụ quản trị tài khoản." /></Card></div></>
+    </div><StaffAccountsPanel /></>
 }

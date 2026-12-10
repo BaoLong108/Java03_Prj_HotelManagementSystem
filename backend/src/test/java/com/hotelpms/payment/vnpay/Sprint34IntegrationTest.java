@@ -108,6 +108,7 @@ class Sprint34IntegrationTest {
 
     @AfterEach
     void clean() {
+        jdbc.update("DELETE FROM vnpay_reconciliation_notes WHERE payment_attempt_id IN (SELECT id FROM payment_attempts WHERE booking_id=89001)");
         jdbc.update("DELETE FROM payment_attempts WHERE booking_id=89001");
         jdbc.update("DELETE FROM bookings WHERE customer_id=?", CUSTOMER);
         jdbc.update("DELETE FROM room_blocks WHERE physical_room_id=89001");
@@ -153,6 +154,19 @@ class Sprint34IntegrationTest {
         ipn(fields, "00");
         ipn(fields, "02");
         assertThat(jdbc.queryForObject("SELECT outcome FROM vnpay_checkouts WHERE reference=?", String.class, fields.get("vnp_TxnRef"))).isEqualTo("REVIEW_REQUIRED");
+        String path = "/api/v1/admin/payment-reconciliation";
+        long attempt = jdbc.queryForObject("SELECT payment_attempt_id FROM vnpay_checkouts WHERE reference=?",
+                Long.class, fields.get("vnp_TxnRef"));
+        mvc.perform(get(path).header("Authorization", auth(STAFF))).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", auth(ADMIN))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.attemptId == " + attempt + ")].bookingCode").value(org.hamcrest.Matchers.hasItem(CODE)));
+        var resolution = post(path + "/" + attempt + "/resolve").header("Authorization", auth(ADMIN))
+                .contentType("application/json").content("{\"note\":\"Checked with sandbox merchant\"}");
+        mvc.perform(resolution).andExpect(status().isNoContent());
+        mvc.perform(resolution).andExpect(status().isConflict());
+        mvc.perform(get(path).param("resolved", "true").header("Authorization", auth(ADMIN)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[?(@.attemptId == " + attempt + ")].resolvedBy")
+                        .value(org.hamcrest.Matchers.hasItem((int) ADMIN)));
         assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id=89001", String.class)).isEqualTo("PENDING_PAYMENT");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_attempts WHERE booking_id=89001 AND status='SUCCEEDED'", Integer.class)).isZero();
     }

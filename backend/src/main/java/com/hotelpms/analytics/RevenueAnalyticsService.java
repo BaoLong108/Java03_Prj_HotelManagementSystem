@@ -2,6 +2,7 @@ package com.hotelpms.analytics;
 
 import static com.hotelpms.booking.service.BookingService.HOTEL_ZONE;
 
+import com.hotelpms.payment.entity.PaymentProvider;
 import com.hotelpms.shared.api.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -25,13 +26,13 @@ class RevenueAnalyticsService {
     RevenueAnalyticsService(RevenueAnalyticsRepository reports) { this.reports = reports; }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public RevenueAnalytics report(LocalDate from, LocalDate to, Long roomTypeId) {
+    public RevenueAnalytics report(LocalDate from, LocalDate to, Long roomTypeId, PaymentProvider provider) {
         if (from.isBefore(LocalDate.of(1900, 1, 1)) || to.isAfter(LocalDate.of(9999, 12, 30))
                 || to.isBefore(from) || ChronoUnit.DAYS.between(from, to) >= 366
                 || (roomTypeId != null && roomTypeId < 1)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ANALYTICS_FILTER", "Chọn kỳ báo cáo hợp lệ, tối đa 366 ngày");
         }
-        var filters = filters(from, to, roomTypeId);
+        var filters = filters(from, to, roomTypeId, provider);
         var rows = reports.aggregates(filters);
         var overall = rows.stream().filter(row -> row.day() == null && row.typeId() == null).findFirst().orElseThrow();
         var totals = new RevenueAnalytics.Totals(overall.reservations(), overall.pending(), overall.confirmed(),
@@ -54,19 +55,19 @@ class RevenueAnalyticsService {
         for (String tier : new String[] {"STANDARD", "VIP", "DIAMOND"}) tiers.put(tier, 0L);
         reports.membership(filters).forEach(tier -> tiers.put(tier.tier(), tier.count()));
         return new RevenueAnalytics(from, to, HOTEL_ZONE.getId(), roomTypeId, totals, inventory, days, types, tiers,
-                compare(from, to, roomTypeId, totals.demoSettlements()));
+                compare(from, to, roomTypeId, totals.demoSettlements(), provider), provider);
     }
 
-    private RevenueAnalytics.Comparison compare(LocalDate from, LocalDate to, Long roomTypeId, long settlements) {
+    private RevenueAnalytics.Comparison compare(LocalDate from, LocalDate to, Long roomTypeId, long settlements, PaymentProvider provider) {
         if (settlements == 0 || !to.isBefore(LocalDate.now(HOTEL_ZONE))) return null;
         LocalDate previousFrom = from.minusDays(ChronoUnit.DAYS.between(from, to) + 1);
         LocalDate previousTo = from.minusDays(1);
-        var previous = reports.demoVolume(filters(previousFrom, previousTo, roomTypeId));
+        var previous = reports.demoVolume(filters(previousFrom, previousTo, roomTypeId, provider));
         return previous.settlements() == 0 ? null : new RevenueAnalytics.Comparison(previousFrom, previousTo, previous.amount());
     }
 
-    private static MapSqlParameterSource filters(LocalDate from, LocalDate to, Long typeId) {
-        return new MapSqlParameterSource().addValue("from", from).addValue("to", to)
+    private static MapSqlParameterSource filters(LocalDate from, LocalDate to, Long typeId, PaymentProvider provider) {
+        return new MapSqlParameterSource().addValue("paymentProvider", provider.name()).addValue("from", from).addValue("to", to)
                 .addValue("begin", from.atStartOfDay(HOTEL_ZONE).toOffsetDateTime())
                 .addValue("end", to.plusDays(1).atStartOfDay(HOTEL_ZONE).toOffsetDateTime())
                 .addValue("zone", DATABASE_HOTEL_ZONE).addValue("roomTypeId", typeId, java.sql.Types.BIGINT);

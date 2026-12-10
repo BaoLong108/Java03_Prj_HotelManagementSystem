@@ -1,0 +1,26 @@
+# Apply explicitly with -f compose.yaml -f compose.production.yaml.
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for deployment}
+  backend:
+    ports: !reset []
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for deployment}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET for deployment}
+      DEMO_SEED_ENABLED: "false"
+      DEMO_SEED_PASSWORD: !reset null
+      DEMO_PAYMENT_ENABLED: "false"
+      AUTH_RATE_LIMIT_ENABLED: "true"
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      ADMIN_BOOTSTRAP_ENABLED: ${ADMIN_BOOTSTRAP_ENABLED:-false}
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      ADMIN_BOOTSTRAP_NAME: ${ADMIN_BOOTSTRAP_NAME:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS to the public HTTPS origin}
+volumes:
+  postgres_data:
+    external: true
+    name: ${PMS_POSTGRES_VOLUME:?Set PMS_POSTGRES_VOLUME to the existing PostgreSQL volume}

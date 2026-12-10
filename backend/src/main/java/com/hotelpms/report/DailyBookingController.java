@@ -8,6 +8,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class DailyBookingController {
     private final DailyBookingService reports;
     public DailyBookingController(DailyBookingService reports) { this.reports = reports; }
+    @GetMapping("/api/v1/staff/dashboard")
+    public DailyBookingService.Dashboard dashboard() { return reports.dashboard(); }
+
     @GetMapping("/api/v1/staff/bookings/daily")
     public DailyBookingService.DailyResult daily(@RequestParam(required = false) String date,
             @RequestParam(required = false) String roomTypeId, @RequestParam(required = false) String status) {

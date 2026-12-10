@@ -1,4 +1,5 @@
-import { Route, Routes } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
+import { Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './features/auth/AuthProvider'
 import { AuthPage } from './features/auth/AuthPage'
 import { RequireAuth } from './features/auth/RequireAuth'
@@ -7,25 +8,35 @@ import { DashboardPage } from './features/dashboard/DashboardPage'
 import { RoomDetailPage, RoomsPage } from './features/rooms/RoomsPage'
 import { BookingPage } from './features/booking/BookingPage'
 import { MyBookingsPage } from './features/booking/MyBookingsPage'
-import { AdminPage, StaffPage, AdminRoomsPage, AdminSettingsPage, RoomOperationsPage } from './features/staff/WorkspacePages'
-import { AdminMembersPage } from './features/crm/AdminMembersPage'
-import { CustomerProfilePage } from './features/crm/CustomerProfilePage'
 import { AppLayout, RouteEffects, StaffLayout } from './shared/layout/AppLayout'
 import { StaffLayout as StaffSectionLayout } from './features/staff/StaffLayout'
 import { ForbiddenPage, NotFoundPage, UiKitPage } from './shared/ui/ExamplePages'
-import { ToastProvider } from './shared/ui'
-import { RoomCalendarPage } from './features/staff/calendar/RoomCalendarPage'
-import { FloorMapPage } from './features/staff/floors/FloorMapPage'
-import { RateCalendarPage } from './features/pricing/RateCalendarPage'
-import { AnalyticsPage } from './features/analytics/AnalyticsPage'
+import { LoadingState, ToastProvider } from './shared/ui'
 import { BookingTimelinePage } from './features/checkin/BookingTimelinePage'
-import { StaffCheckInPage } from './features/checkin/StaffCheckInPage'
-import { StaffBookings } from './features/staff/bookings/DailyBookings'
-import { BookingExportPage } from './features/staff/bookings/BookingExportPage'
 import { PaymentReturnPage } from './features/booking/VnpayPayment'
 import { TransactionHistoryPage } from './features/transactions/TransactionHistoryPage'
-import { StaffSupportPage } from './features/support/StaffSupportPage'
-import { AdminFaqPage } from './features/support/AdminFaqPage'
+
+const AdminPage = lazy(() => import('./features/staff/WorkspacePages').then(m => ({ default: m.AdminPage })))
+const StaffPage = lazy(() => import('./features/staff/WorkspacePages').then(m => ({ default: m.StaffPage })))
+const AdminRoomsPage = lazy(() => import('./features/staff/WorkspacePages').then(m => ({ default: m.AdminRoomsPage })))
+const AdminSettingsPage = lazy(() => import('./features/staff/WorkspacePages').then(m => ({ default: m.AdminSettingsPage })))
+const RoomOperationsPage = lazy(() => import('./features/staff/WorkspacePages').then(m => ({ default: m.RoomOperationsPage })))
+const AdminMembersPage = lazy(() => import('./features/crm/AdminMembersPage').then(m => ({ default: m.AdminMembersPage })))
+const CustomerProfilePage = lazy(() => import('./features/crm/CustomerProfilePage').then(m => ({ default: m.CustomerProfilePage })))
+const RoomCalendarPage = lazy(() => import('./features/staff/calendar/RoomCalendarPage').then(m => ({ default: m.RoomCalendarPage })))
+const FloorMapPage = lazy(() => import('./features/staff/floors/FloorMapPage').then(m => ({ default: m.FloorMapPage })))
+const RateCalendarPage = lazy(() => import('./features/pricing/RateCalendarPage').then(m => ({ default: m.RateCalendarPage })))
+const AnalyticsPage = lazy(() => import('./features/analytics/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
+const StaffCheckInPage = lazy(() => import('./features/checkin/StaffCheckInPage').then(m => ({ default: m.StaffCheckInPage })))
+const StaffBookings = lazy(() => import('./features/staff/bookings/DailyBookings').then(m => ({ default: m.StaffBookings })))
+const BookingExportPage = lazy(() => import('./features/staff/bookings/BookingExportPage').then(m => ({ default: m.BookingExportPage })))
+const StaffSupportPage = lazy(() => import('./features/support/StaffSupportPage').then(m => ({ default: m.StaffSupportPage })))
+const AdminFaqPage = lazy(() => import('./features/support/AdminFaqPage').then(m => ({ default: m.AdminFaqPage })))
+const PaymentReconciliationPage = lazy(() => import('./features/staff/AdminOperations').then(m => ({ default: m.PaymentReconciliationPage })))
+
+function WorkspaceContent() {
+  return <Suspense fallback={<LoadingState message="Đang tải trang…" />}><Outlet /></Suspense>
+}
 
 export default function App() {
   return <ToastProvider><AuthProvider><RouteEffects /><Routes><Route element={<AppLayout />}>
@@ -45,7 +56,7 @@ export default function App() {
     <Route path="ui-kit" element={<UiKitPage />} />
     <Route path="403" element={<ForbiddenPage />} />
     <Route path="*" element={<NotFoundPage />} />
-  </Route><Route element={<StaffLayout />}>
+  </Route><Route element={<StaffLayout />}><Route element={<WorkspaceContent />}>
     <Route element={<RequireAuth roles={['STAFF', 'ADMIN']} />}>
       <Route path="staff" element={<StaffPage />} />
       <Route element={<StaffSectionLayout />}>
@@ -62,11 +73,12 @@ export default function App() {
       <Route path="admin/rooms" element={<AdminRoomsPage />} />
       <Route path="admin/rate-calendar" element={<RateCalendarPage />} />
       <Route path="admin/analytics" element={<AnalyticsPage />} />
+      <Route path="admin/payment-reconciliation" element={<PaymentReconciliationPage />} />
       <Route path="admin/booking-export" element={<BookingExportPage />} />
       <Route path="admin/members" element={<AdminMembersPage />} />
       <Route path="admin/members/:customerId" element={<CustomerProfilePage />} />
       <Route path="admin/settings" element={<AdminSettingsPage />} />
       <Route path="admin/support/faq" element={<AdminFaqPage />} />
     </Route>
-  </Route></Routes></AuthProvider></ToastProvider>
+  </Route></Route></Routes></AuthProvider></ToastProvider>
 }

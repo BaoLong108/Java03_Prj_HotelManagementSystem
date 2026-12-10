@@ -17,9 +17,9 @@ npm run dev
 
 Mở `http://localhost:5173`. Vite proxy `/api` và `/actuator` sang `http://localhost:8080`; không cần đổi URL ở từng module. Backend ở host khác: sao chép `.env.example` thành `.env.local`, đặt `VITE_API_BASE_URL`, rồi khởi động lại Vite; cấu hình `CORS_ALLOWED_ORIGINS` tương ứng ở backend. Máy chưa có database vẫn mở được giao diện và thấy trạng thái kết nối bị gián đoạn; đăng nhập/đăng ký cần backend + PostgreSQL.
 
-Profile backend `dev` có `customer@hotel-pms.test`, `staff@hotel-pms.test`, `admin@hotel-pms.test`; mật khẩu mặc định `HotelPmsDemo123!` nếu chưa đổi khi seed. Không đưa các tài khoản demo lên môi trường thật.
+Tài khoản mẫu và mật khẩu mặc định cho database mới ở profile `dev` được ghi tại [README gốc, mục Chạy local](../README.md#chạy-local). Nếu database đã có tài khoản, dùng mật khẩu đã đặt cho tài khoản đó.
 
-## Đã hoạt động / còn chờ nghiệp vụ
+## Các màn hình hiện có
 
 | Route | Trạng thái |
 | --- | --- |
@@ -27,21 +27,22 @@ Profile backend `dev` có `customer@hotel-pms.test`, `staff@hotel-pms.test`, `ad
 | `/login`, `/register` | Gọi API Auth thật; lỗi chung + lỗi từng field; đang gửi; ẩn/hiện mật khẩu |
 | `/account` | Cần đăng nhập; Customer xem tier, điểm, chi tiêu và lịch sử điểm phân trang từ API thật; loading/error/retry, tiến độ nâng hạng; Staff/Admin giữ công cụ vận hành |
 | `/rooms` | Tìm phòng/quote từ API thật, chọn ngày/số khách, URL chia sẻ được, đăng nhập quay lại lịch đã chọn |
-| `/rooms/:roomTypeId` | Trạng thái chưa sẵn sàng; chờ API chi tiết, ảnh và tiện nghi |
-| `/booking` | Quote → hold 15 phút → thanh toán demo, snapshot server, tải PDF xác nhận |
+| `/rooms/:roomTypeId` | Xem bộ ảnh, tiện nghi, sức chứa và báo giá theo ngày đã chọn |
+| `/booking` | Xem báo giá, giữ phòng 15 phút, áp voucher và thanh toán theo cấu hình môi trường |
 | `/my-bookings` | CUSTOMER; danh sách booking thật, tiếp tục thanh toán hold còn hạn, hủy booking chưa trả tiền |
-| `/staff` | Dashboard, health thật, điều hướng công cụ; KPI/chart chờ Analytics API; STAFF hoặc ADMIN |
+| `/staff` | Số lượt đến/đi trong ngày, lượt giữ chỗ còn hạn, yêu cầu nhận phòng, phòng bị chặn và khách đang chờ hỗ trợ |
 | `/staff/bookings` | Tra mã booking/SĐT đầy đủ qua API STAFF/ADMIN, contact đã che, tải PDF |
 | `/staff/calendar` | Lịch phòng vật lý 7 ngày, booking + block thật, lọc loại phòng và chi tiết |
-| `/staff/rooms` | Trạng thái chưa sẵn sàng; không suy ra phòng trống/dọn sạch |
+| `/staff/rooms` | Sơ đồ tầng và trạng thái phân phòng, giữ chỗ, chặn hoặc ngừng bán |
+| `/staff/check-in-requests` | Xử lý yêu cầu nhận phòng online của khách |
 | `/admin` | Điều hướng các khu vực quản trị; cần ADMIN |
-| `/admin/rooms` | Chuyển tab loại phòng/phòng vật lý/giá; chờ CRUD API |
-| `/admin/members` | Chính sách thành viên; thống kê chờ API |
-| `/admin/settings` | Quy tắc lưu trú tham chiếu; quản trị nhân viên chờ API |
+| `/admin/rooms` | Quản lý phòng vật lý, hạng phòng, giá cơ bản và bộ ảnh theo hạng phòng |
+| `/admin/members` | Tra cứu khách hàng, mở hồ sơ và xem chính sách thành viên |
+| `/admin/settings` | Xem quy tắc lưu trú, tạo tài khoản nhân viên, khóa/mở khóa và xem nhật ký |
 | `/ui-kit` | Tham chiếu component cho lập trình viên, không nằm trong menu sản phẩm |
 | Route khác | Trang 404 |
 
-Mặc định gọi API thật. `VITE_USE_FIXTURES=true` chỉ bật dữ liệu mẫu Staff có banner, không dùng để nghiệm thu nghiệp vụ. Không có luồng staff check-in/check-out. Guards ở frontend kiểm soát giao diện; backend đã kiểm tra JWT/RBAC và ownership. Contract hiện tại nằm trong [Sprint 2 completion](../docs/sprint2-completion.md).
+Mặc định các màn hình gọi API thật. `VITE_USE_FIXTURES=true` bật dữ liệu mẫu cho lịch và tra cứu Staff khi phát triển. Khi nghiệm thu, dùng cấu hình mặc định. Frontend điều hướng theo vai trò. Backend xác minh JWT, vai trò và quyền truy cập từng booking. Xem [hợp đồng API](../docs/api-contract.md) và [hướng dẫn tích hợp Sprint 3–4](../docs/sprint34-integration.md).
 
 Membership `/account` dùng `membershipApi.ts` qua HTTP client chung, giữ AuthProvider hiện có và abort request khi chuyển tài khoản/trang. Component `MembershipPanel` được gắn key theo user id; không lưu tier hoặc điểm tự tính trong session. Contract và các bước nghiệm thu M1-06/M1-07: [bàn giao của Long](../docs/sprint34-long-handover.md). Mở toàn bộ DB/API/FE bằng Compose theo README gốc.
 
@@ -121,9 +122,9 @@ API công khai dùng `auth: false`; API riêng tư tự nhận token từ phiên
 - Tokens navy, off-white, champagne ở `styles.css`; không định nghĩa lại màu/spacing theo từng module. Tiêu đề trải nghiệm dùng Noto Serif có đủ ký tự tiếng Việt (cả chữ nghiêng), controls/workspace dùng Segoe UI/system. Font WOFF2 nằm trong `src/assets/fonts`, khai báo trong `src/fonts.css`; không tải font hoặc ảnh từ bên thứ ba khi mở web. Giữ các subset Vietnamese/Latin Extended/Latin và giấy phép OFL đi kèm khi đổi font.
 - `Dialog` dùng HTML dialog, focus trong modal, Escape, backdrop, trả focus về nút mở và khóa cuộn. `ConfirmDialog` dùng lại Dialog. Toast tự tắt sau 5 giây, có nút đóng và cleanup timer.
 - `Field type="date"` là date picker gốc của trình duyệt. `StaySearchForm` kiểm tra ngày Việt Nam, ngày đi > ngày đến, điều chỉnh ngày đi khi đến thay đổi, người lớn/trẻ em, giữ tiêu chí trong URL. Sức chứa/chính sách trẻ em phải lấy từ API; giới hạn chọn hiện tại chỉ là giới hạn UI (1–10 người lớn, 0–10 trẻ em).
-- `features/rooms/RoomCard.tsx`: RoomCard + ImageGallery; chỉ nhận props trình bày. `RoomPresentation` **chưa phải DTO REST đã chốt**. Map từ response thật sau khi thống nhất với Sang; không gọi endpoint mẫu.
+- Trang tìm phòng dùng `RoomPhoto` để hiển thị ảnh bìa. Trang chi tiết dùng `ImageGallery` với ảnh trả về từ API. Cả hai component nằm trong `features/rooms/RoomCard.tsx`.
 - `features/booking/BookingComponents.tsx`: BookingCard, BookingStatusBadge, BookingPriceSummary, HoldCountdown. Tất cả giá nhận từ API, `discountRate` theo tỷ lệ thập phân V1 (0.1 = 10%); không tự tính `payableAmount`.
-- HoldCountdown nhận thời hạn ISO có offset từ backend, tính lại theo đồng hồ khi tab quay lại, cleanup interval, gọi `onElapsed` một lần cho mỗi booking/thời hạn. Parent phải khóa thanh toán, tải lại booking và xác nhận trạng thái từ máy chủ; component không tự chuyển booking thành EXPIRED, không gia hạn hold trên reload. Hiện chỉ được minh họa tại UI kit vì API hold chưa tồn tại.
+- Trong luồng đặt phòng, `BookingPage` tính thời gian còn lại từ `holdExpiresAt`, khóa nút thanh toán khi hết giờ và tải lại trạng thái từ backend. Thành phần `HoldCountdown` minh họa cách hiển thị bộ đếm tại `/ui-kit`.
 - Ví dụ room, booking, báo giá và bộ đếm chỉ có ở `/ui-kit`, có nhãn minh họa rõ; không xuất hiện như dữ liệu thật trên portal.
 - Chưa thêm dark mode hoặc chart library vì chưa có dữ liệu/nhu cầu triển khai tương ứng. Icon SVG dùng một kiểu nét thống nhất.
 

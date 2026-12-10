@@ -32,7 +32,7 @@ class RevenueAnalyticsRepository {
                 SELECT (p.succeeded_at AT TIME ZONE :zone)::date, b.room_type_id,
                     b.status, 'SETTLED', p.requested_amount, b.discount_amount, b.voucher_discount_amount
                 FROM payment_attempts p JOIN bookings b ON b.id = p.booking_id
-                WHERE p.provider = 'DEMO' AND p.status = 'SUCCEEDED'
+                WHERE p.provider = :paymentProvider AND p.status = 'SUCCEEDED'
                     AND p.succeeded_at >= :begin AND p.succeeded_at < :end
                     AND (CAST(:roomTypeId AS bigint) IS NULL OR b.room_type_id = :roomTypeId)
             )
@@ -139,7 +139,7 @@ class RevenueAnalyticsRepository {
         return jdbc.queryForObject("""
                 SELECT count(*) AS settlements, coalesce(sum(p.requested_amount), 0) AS volume
                 FROM payment_attempts p JOIN bookings b ON b.id = p.booking_id
-                WHERE p.provider = 'DEMO' AND p.status = 'SUCCEEDED'
+                WHERE p.provider = :paymentProvider AND p.status = 'SUCCEEDED'
                     AND p.succeeded_at >= :begin AND p.succeeded_at < :end
                     AND (CAST(:roomTypeId AS bigint) IS NULL OR b.room_type_id = :roomTypeId)
                 """, filters, (rs, n) -> new DemoVolume(rs.getLong("settlements"), rs.getBigDecimal("volume")));

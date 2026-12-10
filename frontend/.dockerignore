@@ -1,6 +1,18 @@
-node_modules
-dist
-.git
-.env*
-*.log
-docs-screenshots
+# Include the app inputs used by Vite and the Nginx runtime configuration.
+**
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!nginx.conf
+!public/
+!public/**
+!src/
+!src/**
+**/.env
+**/.env.*
+**/.secrets
+**/.secrets/**
+**/*.log
+src/assets/hero.png
