@@ -2,6 +2,7 @@ package com.hotelpms.booking.checkin;
 
 import static com.hotelpms.booking.service.BookingService.HOTEL_ZONE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -300,6 +301,8 @@ class CheckInIntegrationTest {
     }
 
     private static final String STAYS = "/api/v1/staff/stays";
+    // The CI database can also contain stays for other rooms on the same day.
+    private static final String DESK_ROOM = "$.items[?(@.roomNumber == 'QA-ARRIVAL')]";
 
     private RequestBuilder depart(long actor, String reason) throws Exception {
         return post(STAYS + "/check-out").header("Authorization", auth(actor)).contentType("application/json")
@@ -314,9 +317,9 @@ class CheckInIntegrationTest {
         assertThat(code(depart(ADMIN, ""))).isEqualTo(409);
         pay();
         mvc.perform(get(STAYS).param("date", stay.toString()).header("Authorization", auth(STAFF)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].bookingCode").value("QA-ARRIVAL"));
+                .andExpect(status().isOk()).andExpect(jsonPath(DESK_ROOM + ".bookingCode", contains("QA-ARRIVAL")));
         mvc.perform(get(STAYS).param("date", stay.minusDays(1).toString()).header("Authorization", auth(ADMIN)))
-                .andExpect(jsonPath("$.items").isEmpty());
+                .andExpect(status().isOk()).andExpect(jsonPath(DESK_ROOM).isEmpty());
     }
 
     @Test
@@ -339,9 +342,9 @@ class CheckInIntegrationTest {
                 .andExpect(jsonPath("$.state").value("CHECKED_OUT"));
         assertThat(code(depart(STAFF, "Thử lại"))).isEqualTo(409);
         mvc.perform(get(STAYS).header("Authorization", auth(ADMIN)))
-                .andExpect(jsonPath("$.items[0].earlyReason").value("Khách đến sớm"))
-                .andExpect(jsonPath("$.items[0].lateReason").value("Chờ xe"))
-                .andExpect(jsonPath("$.items[0].checkedOutBy").value("Arrival fixture"));
+                .andExpect(jsonPath(DESK_ROOM + ".earlyReason", contains("Khách đến sớm")))
+                .andExpect(jsonPath(DESK_ROOM + ".lateReason", contains("Chờ xe")))
+                .andExpect(jsonPath(DESK_ROOM + ".checkedOutBy", contains("Arrival fixture")));
         mvc.perform(get(BOOKING + "/timeline").header("Authorization", auth(CUSTOMER)))
                 .andExpect(jsonPath("$.checkIn.state").value("CHECKED_OUT"))
                 .andExpect(jsonPath("$.checkIn.lateReason").doesNotExist());
@@ -384,7 +387,8 @@ class CheckInIntegrationTest {
         var next = Map.of("bookingCode", "QA-NEXT");
         mvc.perform(quick("confirm", STAFF, next)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ROOM_OCCUPIED"));
-        mvc.perform(get(STAYS).header("Authorization", auth(ADMIN))).andExpect(jsonPath("$.items.length()").value(2));
+        mvc.perform(get(STAYS).header("Authorization", auth(ADMIN)))
+                .andExpect(jsonPath(DESK_ROOM + ".bookingCode", contains("QA-ARRIVAL", "QA-NEXT")));
         assertRace(depart(ADMIN, "Chờ hành lý"), depart(STAFF, "Chờ hành lý"), 200, 409);
         assertThat(code(quick("confirm", STAFF, next))).isEqualTo(200);
     }
