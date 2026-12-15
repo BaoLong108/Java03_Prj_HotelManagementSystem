@@ -7,16 +7,18 @@ import { Icon } from '../../shared/ui/Icon'
 import { bookingApi } from '../booking/api'
 import { BookingStatusBadge } from '../booking/BookingComponents'
 import { formatDateTime, formatVnd } from '../booking/types'
+import { NightlyPrices } from '../pricing/CustomerRates'
 import { checkInApi } from './checkInApi'
 import type { BookingTimeline, Stage } from './checkInApi'
 import { CheckInStatus } from './CheckInStatus'
+import { ArrivalPass } from './ArrivalPass'
 import './checkIn.css'
 
 const stages: Record<Stage, string> = {
   CREATED: 'Đã tạo đặt phòng', PAYMENT_PENDING: 'Chờ thanh toán', PAYMENT_SUCCEEDED: 'Thanh toán thành công',
   CONFIRMED: 'Đã xác nhận đặt phòng', CHECK_IN_REQUESTED: 'Đã gửi yêu cầu nhận phòng',
   CHECK_IN_APPROVED: 'Nhân viên đã duyệt yêu cầu', CHECK_IN_REJECTED: 'Nhân viên đã từ chối yêu cầu',
-  CHECK_IN_CANCELLED: 'Đã rút yêu cầu', COMPLETED: 'Đặt phòng đã hoàn tất', CANCELLED: 'Đặt phòng đã hủy', EXPIRED: 'Đã hết hạn giữ phòng',
+  CHECKED_OUT: 'Đã trả phòng tại quầy', CHECKED_IN: 'Đã nhận phòng tại quầy', CHECK_IN_CANCELLED: 'Đã rút yêu cầu', COMPLETED: 'Đặt phòng đã hoàn tất', CANCELLED: 'Đặt phòng đã hủy', EXPIRED: 'Đã hết hạn giữ phòng',
 }
 
 export function BookingTimelinePage() {
@@ -41,6 +43,18 @@ function BookingTimelineContent({ code }: { code: string }) {
     }).catch(error => { if (!controller.signal.aborted) setLoadError(errorMessage(error)) })
     return () => controller.abort()
   }, [code, reload])
+
+  // Recheck on return from the front desk or when a check-in boundary is reached.
+  // Only the server changes eligibility. Keep any arrival form draft while refetching.
+  useEffect(() => {
+    if ((!data?.checkIn?.qrToken && data?.checkIn?.state !== 'CHECKED_IN') || busy) return
+    const reloadPass = () => setReload(value => value + 1)
+    const boundary = ['TOO_EARLY', 'EARLY'].includes(data.checkIn.state) ? data.booking.startAt : data.booking.endAt
+    const delay = Date.parse(boundary) - Date.now()
+    const timer = delay > 0 ? window.setTimeout(reloadPass, Math.min(delay + 1000, 2147483647)) : undefined
+    window.addEventListener('focus', reloadPass)
+    return () => { window.clearTimeout(timer); window.removeEventListener('focus', reloadPass) }
+  }, [data, busy])
 
   function refresh() {
     setData(null)
@@ -77,6 +91,7 @@ function BookingTimelineContent({ code }: { code: string }) {
     {loadError ? <Alert>{loadError} <Button variant="ghost" onClick={refresh}>Thử lại</Button></Alert> :
       !data ? <Card><Skeleton lines={5} /></Card> : <>
         <StaySummary data={data} download={download} pdfBusy={pdfBusy} />
+        {data.checkIn && <ArrivalPass data={data} refresh={refresh} />}
         <div className="journey-grid">
           <Card>
             <h2>Tiến trình đặt phòng</h2>
@@ -85,12 +100,12 @@ function BookingTimelineContent({ code }: { code: string }) {
               <div><strong>{stages[stage]}</strong><time dateTime={at}>{formatDateTime(at)}</time></div>
             </li>)}</ol>
             {data.eligibility.allowed && <p className="small">Bạn có thể gửi yêu cầu nhận phòng trực tuyến.</p>}
-            <p className="small muted">Các mốc dựa trên dữ liệu đặt phòng. Việc nhận phòng tại khách sạn được thực hiện riêng.</p>
+
             <Button variant="ghost" onClick={refresh} disabled={busy}><Icon name="refresh" size={17} />Cập nhật tiến trình</Button>
           </Card>
-          <Card>
+          {(!data.checkIn?.checkedInAt || data.requests.length > 0) && <Card>
             <h2>Yêu cầu nhận phòng trực tuyến</h2>
-            <p className="muted small">Báo trước giờ đến để nhân viên chuẩn bị. Sau khi được duyệt, bạn vẫn cần làm thủ tục tại khách sạn.</p>
+            {!data.checkIn?.checkedInAt && <p className="muted small">Báo trước giờ đến để nhân viên chuẩn bị. Sau khi được duyệt, bạn vẫn cần làm thủ tục tại khách sạn.</p>}
             {data.requests.map(item => <div className="journey-request" key={item.id}>
               <div><CheckInStatus status={item.status} /><span className="small muted">Gửi {formatDateTime(item.createdAt)}</span></div>
               <p>Đến dự kiến <strong>{formatDateTime(item.estimatedArrivalAt)}</strong>{item.earlyCheckInRequested ? ' · Có đề nghị đến sớm' : ''}</p>
@@ -101,9 +116,9 @@ function BookingTimelineContent({ code }: { code: string }) {
             </div>)}
             {data.eligibility.allowed ? <ArrivalForm busy={busy} closesAt={data.eligibility.closesAt} submit={(estimatedArrival, earlyCheckInRequested, arrivalNote) =>
               changeRequest(() => checkInApi.submit(code, { estimatedArrival, earlyCheckInRequested, arrivalNote }), 'Đã gửi yêu cầu nhận phòng.')} /> :
-              <Alert tone="neutral">{data.eligibility.reason} {data.booking.status === 'CONFIRMED' && !data.requests.some(item => item.status === 'APPROVED' || item.status === 'PENDING') &&
+              <Alert tone="neutral">{data.eligibility.reason} {!data.checkIn?.checkedInAt && data.booking.status === 'CONFIRMED' && !data.requests.some(item => item.status === 'APPROVED' || item.status === 'PENDING') &&
                 <p className="small">Thời gian tiếp nhận {formatDateTime(data.eligibility.opensAt)} – {formatDateTime(data.eligibility.closesAt)}.</p>}</Alert>}
-          </Card>
+          </Card>}
         </div>
       </>}
     <ConfirmDialog open={cancelId !== null} title="Rút yêu cầu nhận phòng" description="Bạn có thể gửi lại khi đặt phòng còn đủ điều kiện."
@@ -130,12 +145,18 @@ function StaySummary({ data, download, pdfBusy }: { data: BookingTimeline; downl
       </dl>
       {data.confirmationPdfAvailable && <Button variant="secondary" busy={pdfBusy} onClick={download}>Tải PDF xác nhận</Button>}
     </div>
-    <dl className="details-list journey-prices">
-      <div><dt>Giá phòng gốc</dt><dd>{formatVnd(booking.baseAmount)}</dd></div>
-      <div><dt>Ưu đãi thành viên</dt><dd>{formatVnd(booking.discountAmount)}</dd></div>
-      <div><dt>Ưu đãi voucher{booking.voucherCode ? ` (${booking.voucherCode})` : ''}</dt><dd>{formatVnd(booking.voucherDiscountAmount ?? 0)}</dd></div>
-      <div className="summary-total"><dt>Tổng sau ưu đãi</dt><dd><strong>{formatVnd(booking.payableAmount)}</strong></dd></div>
-    </dl>
+    <div className="journey-prices">
+      <dl className="details-list">
+        <div><dt>Tiền phòng trước ưu đãi</dt><dd>{formatVnd(booking.baseAmount)}</dd></div>
+        <div><dt>Ưu đãi thành viên</dt><dd>{formatVnd(booking.discountAmount)}</dd></div>
+        <div><dt>Ưu đãi voucher{booking.voucherCode ? ` (${booking.voucherCode})` : ''}</dt><dd>{formatVnd(booking.voucherDiscountAmount ?? 0)}</dd></div>
+        <div className="summary-total"><dt>Tổng sau ưu đãi</dt><dd><strong>{formatVnd(booking.payableAmount)}</strong></dd></div>
+      </dl>
+      {!!booking.nightlyRates?.length && <details className="journey-nightly">
+        <summary>Chi tiết giá từng đêm</summary>
+        <NightlyPrices price={booking} />
+      </details>}
+    </div>
   </Card>
 }
 

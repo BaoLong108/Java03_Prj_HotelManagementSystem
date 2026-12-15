@@ -22,12 +22,16 @@ function returning() {
 
 export function CustomerSupportWidget() {
   const { status, user } = useAuth()
+  // Keep the pending question in memory only while navigating through login.
+  const [guestQuestion, setGuestQuestion] = useState<MessageDraft>()
   if (status === 'loading') return null
   const identity = user?.roles.includes('CUSTOMER') ? user.email : undefined
-  return <Widget key={identity ?? 'guest'} identity={identity} />
+  return <Widget key={identity ?? 'guest'} identity={identity} pendingQuestion={guestQuestion} setGuestQuestion={setGuestQuestion} />
 }
 
-function Widget({ identity }: { identity?: string }) {
+function Widget({ identity, pendingQuestion, setGuestQuestion }: {
+  identity?: string; pendingQuestion?: MessageDraft; setGuestQuestion: (question?: MessageDraft) => void
+}) {
   const [open, setOpen] = useState(() => Boolean(identity && returning()))
   const [started, setStarted] = useState(open)
   const [text, setText] = useState('')
@@ -38,6 +42,9 @@ function Widget({ identity }: { identity?: string }) {
   const [search, setSearch] = useState(false)
   const [history, setHistory] = useState(false)
   const [intent, setIntent] = useState<string | null>(() => identity ? returning() : null)
+  const [guestQuestion] = useState(() => identity && intent === 'staff' ? pendingQuestion : undefined)
+  const [dismissed, setDismissed] = useState<number>()
+  const connecting = useRef(false)
   const draft = useRef<MessageDraft | undefined>(undefined)
   const activity = useRef(false)
   const launcher = useRef<HTMLButtonElement>(null)
@@ -50,6 +57,13 @@ function Widget({ identity }: { identity?: string }) {
   const aiMode = !selected || selected.status === 'AI_ACTIVE'
   const staffMode = selected?.status === 'WAITING_STAFF' || selected?.status === 'STAFF_ACTIVE'
   const from = location.pathname + location.search + location.hash
+  const messages = identity ? threads.messages : local
+  const latest = messages.at(-1)
+  const offer = aiMode && latest?.sender === 'AI' && latest.details?.suggestHandoff && latest.id !== dismissed
+
+  useEffect(() => {
+    if (identity) setGuestQuestion(undefined)
+  }, [identity, setGuestQuestion])
 
   useEffect(() => {
     if (open) input.current?.focus()
@@ -65,6 +79,20 @@ function Widget({ identity }: { identity?: string }) {
     try { sessionStorage.removeItem(intentKey) } catch { /* Storage may be blocked. */ }
   }
 
+  function continueChat() {
+    setDismissed(latest?.id)
+    clearIntent()
+    setError('')
+    input.current?.focus()
+  }
+
+  function loginForStaff() {
+    const question = local.at(-2)
+    setGuestQuestion(offer && question?.sender === 'CUSTOMER' ? { clientId: crypto.randomUUID(), content: question.content } : undefined)
+    remember('staff')
+    minimize()
+  }
+
   function minimize() {
     setOpen(false)
     launcher.current?.focus()
@@ -77,7 +105,8 @@ function Widget({ identity }: { identity?: string }) {
 
   async function send(value: string, action: AskAction = 'CHAT', dates?: { arrival: string; departure: string; guests: number }) {
     const content = value.trim()
-    if (!content || activity.current) return
+    if (!content || activity.current || connecting.current) return
+    if (intent === 'staff') clearIntent()
     activity.current = true
     const clientId = draft.current?.content === content ? draft.current.clientId : crypto.randomUUID()
     draft.current = { clientId, content }
@@ -115,17 +144,18 @@ function Widget({ identity }: { identity?: string }) {
   }
 
   async function handoff() {
-    if (!identity) { setIntent('staff'); remember('staff'); return }
-    if (changing) return
+    if (!identity) { setIntent('staff'); return }
+    if (connecting.current) return
+    connecting.current = true
     setChanging(true)
     setError('')
     try {
       const thread = selected && selected.status !== 'CLOSED' ? selected : await supportApi.open()
-      await select(await supportApi.handoff(thread.id))
+      await select(await supportApi.handoff(thread.id, intent === 'staff' ? guestQuestion : undefined))
       void update()
       clearIntent()
     } catch (reason) { setError(errorMessage(reason)) }
-    finally { setChanging(false) }
+    finally { connecting.current = false; setChanging(false) }
   }
 
   function roomSearch(event: FormEvent<HTMLFormElement>) {
@@ -158,12 +188,11 @@ function Widget({ identity }: { identity?: string }) {
         <button type="button" aria-label="Thu gọn trò chuyện" onClick={minimize}>×</button>
       </header>
       <div className="support-controls">
-        {aiMode && threads.status && !threads.status.aiConfigured && <p className="small muted">AI chưa được cấu hình. Bạn vẫn có thể tra cứu và nhắn nhân viên.</p>}
         {aiMode && threads.status && <p className="small muted" role="status">{threads.status.staffOnline
           ? `${threads.status.staffOnline} nhân viên đang trực tuyến` : 'Hiện chưa có nhân viên trực tuyến'}</p>}
-        {selected?.status === 'WAITING_STAFF' && <p role="status">{threads.status?.staffOnline
-          ? 'Yêu cầu của bạn đã được gửi đến nhân viên hỗ trợ.'
-          : 'Hiện chưa có nhân viên trực tuyến. Tin nhắn sẽ hiển thị khi nhân viên truy cập hệ thống.'}</p>}
+        {selected?.status === 'WAITING_STAFF' && <p role="status">{threads.status?.staffOnline === 0
+          ? 'Hiện chưa có nhân viên trực tuyến. Yêu cầu đã vào hàng chờ. Bạn có thể để lại tin nhắn.'
+          : 'Đã gửi yêu cầu hỗ trợ. Bạn có thể nhắn thêm trong lúc chờ nhân viên tiếp nhận.'}</p>}
         {selected?.status === 'STAFF_ACTIVE' && <p role="status">{selected.staffOnline ?
           'Nhân viên đang trực tuyến.' : 'Nhân viên phụ trách đã ngắt kết nối. Bạn vẫn có thể để lại tin nhắn.'}</p>}
         {identity && <button className="support-text-button" onClick={() => setHistory(value => !value)} aria-expanded={history}>Lịch sử hỗ trợ</button>}
@@ -171,14 +200,26 @@ function Widget({ identity }: { identity?: string }) {
           void select(thread); setHistory(false)
         }}>{conversationLabels[thread.status]} · {thread.preview || 'Chưa có tin nhắn'}{thread.unread > 0 && ` · ${thread.unread} mới`}</button>)}
           {threads.moreThreads && <button onClick={() => void threads.loadThreads()}>Xem thêm cuộc trò chuyện</button>}</div>}
-        {intent === 'staff' && (identity ? <Button onClick={() => void handoff()} busy={changing}>Gửi yêu cầu gặp nhân viên</Button> :
-          <Link to="/login" state={{ from }} onClick={minimize}>Đăng nhập để gặp nhân viên</Link>)}
+        {intent === 'staff' && identity && <>
+          {guestQuestion && <p className="small support-guest-question">Gửi kèm câu hỏi “{guestQuestion.content}”</p>}
+          <div className="support-actions">
+            <Button className="button--small" onClick={() => void handoff()} busy={changing}>Gửi yêu cầu gặp nhân viên</Button>
+            <Button className="button--small" variant="ghost" disabled={changing} onClick={continueChat}>Bỏ qua</Button>
+          </div>
+        </>}
+        {intent === 'staff' && !identity && !offer && <Link to="/login" state={{ from }} onClick={loginForStaff}>Đăng nhập để gặp nhân viên</Link>}
         {intent === 'bookings' && (identity ? <Button onClick={showBookings} busy={sending}>Xem đơn đặt phòng của tôi</Button> :
           <Link to="/login" state={{ from }} onClick={minimize}>Đăng nhập để xem booking</Link>)}
         {(error || threads.error) && <Alert>{error || threads.error}</Alert>}
       </div>
-      <SupportMessages key={selected?.id ?? 'guest'} messages={identity ? threads.messages : local} older={threads.older}
+      <SupportMessages key={selected?.id ?? 'guest'} messages={messages} older={threads.older}
         onOlder={() => void threads.loadOlder()} onNavigate={minimize} onLogin={() => { remember('bookings'); minimize() }}
+        handoffActions={offer && !(identity && intent === 'staff') && <div className="support-handoff">
+          {!identity && intent === 'staff'
+            ? <Link className="button button--small button--primary" to="/login" state={{ from }} onClick={loginForStaff}>Đăng nhập để gặp nhân viên</Link>
+            : <Button className="button--small" busy={changing} onClick={() => void handoff()}>Kết nối nhân viên</Button>}
+          <Button className="button--small" variant="secondary" disabled={changing} onClick={continueChat}>Tiếp tục trò chuyện</Button>
+        </div>}
         pending={sending} welcome={welcome} />
       <div className="support-controls support-controls--bottom">
         {selected?.status === 'CLOSED' ? <Button onClick={() => void startNew()}>Bắt đầu cuộc trò chuyện mới</Button> : <>
@@ -187,7 +228,7 @@ function Widget({ identity }: { identity?: string }) {
             <button onClick={() => setSearch(true)}>Xem giá phòng</button>
             <button disabled={sending} onClick={() => void send('Giờ nhận phòng và trả phòng là mấy giờ?', 'POLICY')}>Giờ nhận / trả phòng</button>
             <button disabled={sending} onClick={showBookings}>Kiểm tra đơn đặt phòng</button>
-            <button disabled={changing} onClick={() => void handoff()}>Gặp nhân viên</button>
+            {!offer && intent !== 'staff' && <button disabled={changing} onClick={() => void handoff()}>Gặp nhân viên</button>}
           </div>}
           {search && aiMode && <form className="support-stay" onSubmit={roomSearch}>
             <Field label="Ngày đến" type="date" name="arrival" min={hotelToday()} required />
@@ -198,7 +239,7 @@ function Widget({ identity }: { identity?: string }) {
           <form className="support-composer" onSubmit={event => { event.preventDefault(); void send(text) }}>
             <textarea ref={input} value={text} onChange={event => setText(event.target.value)}
               maxLength={1200} rows={2} aria-label="Tin nhắn của bạn" placeholder="Bạn cần hỗ trợ gì?" />
-            <Button type="submit" busy={sending} disabled={!text.trim()}>Gửi</Button>
+            <Button type="submit" busy={sending} disabled={changing || !text.trim()}>Gửi</Button>
           </form>
           {identity && !socket.connected && !aiMode && <p className="small muted" role="status">Đang kết nối lại hỗ trợ trực tuyến…</p>}
         </>}

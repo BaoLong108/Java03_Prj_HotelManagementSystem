@@ -9,8 +9,11 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
@@ -94,9 +97,14 @@ class ConciergeProvider {
                                 "pending", field("boolean", "Only held pending bookings")), List.of()),
                         tool("clarify", "Ask for missing stay date/guest count or refer unknown questions to staff",
                                 Map.of("topic", Map.of("type", "string", "enum", List.of("STAY", "UNKNOWN"))), List.of("topic"))));
-        var request = HttpRequest.newBuilder(endpoint).timeout(timeout).header("Authorization", "Bearer " + apiKey)
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-        var response = http.sendAsync(request, info -> limitedBody());
+        CompletableFuture<HttpResponse<byte[]>> response;
+        try {
+            var request = HttpRequest.newBuilder(endpoint).timeout(timeout).header("Authorization", "Bearer " + apiKey)
+                    .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+            response = http.sendAsync(request, info -> limitedBody());
+        } catch (IllegalArgumentException | RejectedExecutionException e) {
+            throw new Unavailable();
+        }
         try {
             var result = response.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             if (result.statusCode() != 200) throw new Unavailable();
@@ -111,7 +119,7 @@ class ConciergeProvider {
         } catch (TimeoutException e) {
             response.cancel(true);
             throw new Unavailable();
-        } catch (ExecutionException | IllegalArgumentException | tools.jackson.core.JacksonException e) {
+        } catch (ExecutionException | CancellationException | IllegalArgumentException | tools.jackson.core.JacksonException e) {
             throw new Unavailable();
         }
     }

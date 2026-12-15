@@ -276,6 +276,87 @@ test('landing has a search form and does not request or show the room catalog', 
   assert.match(view.textContent, /Khám phá phòng nghỉ/)
   assert.equal(view.querySelector('.featured-rooms'), null)
   assert.equal(requests, 0)
+  assert.equal(view.querySelector('.stay-price-trigger'), null)
+  assert.equal(view.querySelectorAll('input[type=date]').length, 2)
+})
+
+const aprilRates = [
+  { date: '2035-04-01', nightlyRate: 950000, deltaAmount: 0 },
+  { date: '2035-04-02', nightlyRate: 1250000, deltaAmount: 300000 },
+  { date: '2035-04-03', nightlyRate: 850000, deltaAmount: -100000 },
+]
+test('room selection enables the monthly calendar with real per-night prices, keyboard preview and touch range selection', async t => {
+  const requests = []
+  roomApi.list = async () => [type()]
+  t.mock.method(bookingApi, 'quote', async (room, body) => {
+    requests.push(body)
+    return { ...room, nightlyRates: aprilRates }
+  })
+  const view = await mount(t, RoomSearchPage, '/rooms?arrival=2035-04-01&departure=2035-04-03&adults=2')
+  assert.equal(view.querySelector('.stay-price-trigger'), null)
+  const filter = view.querySelector('.room-search-filters select')
+  await act(async () => { filter.value = '5'; filter.dispatchEvent(new window.Event('change', { bubbles: true })) })
+  await act(async () => view.querySelector('.stay-price-trigger').click())
+  assert.deepEqual(requests.at(-1), { roomTypeId: 5, guestCount: 1, startAt: '2035-04-01T12:00:00+07:00', endAt: '2035-05-01T10:00:00+07:00' })
+  const dialog = view.querySelector('.stay-price-dialog')
+  const days = dialog.querySelectorAll('.stay-month-grid button')
+  assert.equal(days.length, 30)
+  assert.deepEqual([...days].slice(0, 3).map(day => day.dataset.rate), ['standard', 'up', 'down'])
+  assert.match(days[1].textContent, /↑/)
+  assert.match(days[2].textContent, /↓/)
+  const info = dialog.querySelector('.stay-rate-preview')
+  await act(async () => days[1].dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true })))
+  assert.match(info.textContent, /1\.250\.000.*950\.000.*Tăng 300\.000/)
+  await act(async () => days[2].focus())
+  assert.match(info.textContent, /850\.000.*950\.000.*Giảm 100\.000/)
+  await act(async () => days[1].click())
+  assert.match(info.textContent, /Tăng 300\.000/)
+  await act(async () => days[3].click())
+  await act(async () => button(dialog, 'Áp dụng · 2 đêm').click())
+  assert.equal(view.querySelector('[name=arrival]').value, '2035-04-02')
+  assert.equal(view.querySelector('[name=departure]').value, '2035-04-04')
+  assert.deepEqual(requests.at(-1), { roomTypeId: 5, guestCount: 2, startAt: '2035-04-02T12:00:00+07:00', endAt: '2035-04-04T10:00:00+07:00' })
+  assert.match(view.querySelector('.portal-room-price a').getAttribute('href'), /arrival=2035-04-02&departure=2035-04-04/)
+})
+
+test('detail shows changed nights and quotes again on focus without counting checkout', async t => {
+  roomApi.get = async () => type()
+  let rates = aprilRates
+  t.mock.method(bookingApi, 'quote', async room => ({ ...room, nights: 3, nightlyRates: rates, baseAmount: 3050000,
+    discountAmount: 305000, payableAmount: 2745000, quoteVersion: rates === aprilRates ? 'one' : 'two' }))
+  const view = await mount(t, RoomDetailPage, '/rooms/5?arrival=2035-04-01&departure=2035-04-04')
+  const box = view.querySelector('.detail-quote')
+  assert.equal(box.querySelectorAll('.stay-rates li').length, 3)
+  assert.doesNotMatch(box.querySelector('.stay-rates').textContent, /04\/04\/2035/)
+  assert.match(box.textContent, /950\.000.*Tăng 300\.000.*Giảm 100\.000.*3\.050\.000.*305\.000.*2\.745\.000/)
+  rates = aprilRates.map((rate, i) => ({ ...rate, nightlyRate: aprilRates[2 - i].nightlyRate, deltaAmount: aprilRates[2 - i].deltaAmount }))
+  await act(async () => window.dispatchEvent(new window.Event('focus')))
+  assert.match(box.textContent, /Giá phòng vừa thay đổi/)
+  assert.match(box.querySelector('.stay-rates li').textContent, /Giảm 100\.000/)
+})
+
+test('calendar discards late responses from previous months, retries errors and fetches again after reopening', async t => {
+  roomApi.get = async () => type()
+  const view = await mount(t, RoomDetailPage, '/rooms/5?arrival=2035-04-01&departure=2035-04-04')
+  let respond, calls = 0
+  t.mock.method(bookingApi, 'quote', async () => {
+    if (++calls === 1) return new Promise(resolve => { respond = resolve })
+    if (calls === 2) throw Error('network unavailable')
+    return { basePricePerNight: 950000, nightlyRates: calls === 3 ? [{ ...aprilRates[1], date: '2035-05-02' }] : aprilRates }
+  })
+  const trigger = view.querySelector('.stay-price-trigger')
+  await act(async () => trigger.click())
+  const dialog = view.querySelector('.stay-price-dialog')
+  assert.match(dialog.textContent, /Đang tải giá theo ngày/)
+  await act(async () => dialog.querySelector('[aria-label="Tháng sau"]').click())
+  await act(async () => respond({ basePricePerNight: 950000, nightlyRates: aprilRates }))
+  assert.match(dialog.textContent, /Chưa tải được lịch giá/)
+  await act(async () => button(dialog, 'Thử lại').click())
+  assert.match(dialog.textContent, /02\/05\/2035/)
+  await act(async () => dialog.querySelector('[aria-label="Đóng hộp thoại"]').click())
+  await act(async () => trigger.click())
+  assert.equal(calls, 4)
+  assert.match(view.querySelector('.stay-price-dialog').textContent, /01\/04\/2035/)
 })
 
 test('catalog without dates shows base rates without inventing availability', async t => {

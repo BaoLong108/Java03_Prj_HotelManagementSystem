@@ -107,10 +107,10 @@ class AuthIntegrationTest {
     void postgresMigrationAndApplicationHealthAreReady() throws Exception {
         assertThat(jdbc.queryForList("SELECT table_name FROM information_schema.tables "
                 + "WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'", String.class))
-                .hasSize(24).contains("bookings", "payment_attempts", "room_types", "customer_profiles",
+                .hasSize(25).contains("booking_check_ins", "bookings", "payment_attempts", "room_types", "customer_profiles",
                         "support_conversations", "support_messages", "hotel_faqs", "support_rate_windows");
-        assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success AND version IN ('1','10')", String.class))
-                .containsExactlyInAnyOrder("1", "10");
+        assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success AND version IN ('1','10','12','13','14')", String.class))
+                .containsExactlyInAnyOrder("1", "10", "12", "13", "14");
         assertThat(roles.findAll()).extracting(role -> role.getCode())
                 .containsExactlyInAnyOrder(RoleCode.CUSTOMER, RoleCode.STAFF, RoleCode.ADMIN);
         HttpResponse<String> health = get("/actuator/health", null);

@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 @Entity
@@ -51,6 +52,12 @@ public class Booking extends AuditedEntity {
 
     @Column(name = "base_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal baseAmount;
+
+    @Column(name = "base_price_per_night", precision = 15, scale = 2, updatable = false)
+    private BigDecimal basePricePerNight;
+
+    @Column(name = "nightly_rates", columnDefinition = "numeric(15,2)[]", updatable = false)
+    private BigDecimal[] nightlyRates;
 
     @Column(name = "discount_rate", nullable = false, precision = 5, scale = 4)
     private BigDecimal discountRate = BigDecimal.ZERO;
@@ -110,6 +117,15 @@ public class Booking extends AuditedEntity {
         this.discountAmount = discountAmount != null ? discountAmount : BigDecimal.ZERO;
         this.payableAmount = Objects.requireNonNull(payableAmount, "payableAmount must not be null");
     }
+
+    public void captureNightlyRates(BigDecimal basePricePerNight, List<BigDecimal> rates) {
+        if (id != null || nightlyRates != null) throw new IllegalStateException("Booking rates already locked");
+        this.basePricePerNight = Objects.requireNonNull(basePricePerNight);
+        this.nightlyRates = rates.toArray(BigDecimal[]::new);
+    }
+
+    public BigDecimal getBasePricePerNight() { return basePricePerNight; }
+    public List<BigDecimal> getNightlyRates() { return nightlyRates == null ? List.of() : List.of(nightlyRates); }
 
     // State transition methods
 

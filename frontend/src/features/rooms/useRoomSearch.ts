@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { bookingApi } from '../booking/api'
 import type { PriceQuote } from '../booking/types'
 import { roomApi } from './api'
@@ -18,7 +19,8 @@ type Result = { key: string; rooms?: SearchRoom[]; error?: string }
 // Availability and each price come from the existing backend, never from local inventory arithmetic.
 export function useRoomSearch(stay: StaySearch, searched: boolean, identity = '') {
   const [retry, setRetry] = useState(0)
-  const key = `${stayParams(stay)}|${searched}|${identity}|${retry}`
+  const location = useLocation()
+  const key = `${stayParams(stay)}|${searched}|${identity}|${retry}|${location.key}`
   useEffect(() => { const refresh = () => setRetry(value => value + 1); window.addEventListener('focus', refresh); return () => window.removeEventListener('focus', refresh) }, [])
   const [result, setResult] = useState<Result>({ key: '' })
   const validation = searched ? Object.values(validateStay(stay)).join(' ') : ''

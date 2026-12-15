@@ -50,6 +50,7 @@ class SupportIntegrationTest {
     private static final String STAFF_API = "/api/v1/staff/support/conversations";
     private static final String AI = "/api/v1/support/ai/message";
     private static final String FAQ = "/api/v1/admin/support/faqs";
+    private static final String OFFER = "Tôi chưa có đủ thông tin để hỗ trợ chính xác yêu cầu này. Bạn có muốn kết nối với nhân viên khách sạn để được tư vấn thêm không?";
     private static EmbeddedPostgres postgres;
 
     @DynamicPropertySource
@@ -94,7 +95,8 @@ class SupportIntegrationTest {
         var initial = ask(0, Map.of("text", "Giờ nhận phòng là mấy giờ?"));
         assertThat(initial.path("text").asString()).contains("12:00");
         assertThat(initial.path("source").asString()).isEqualTo("FAQ");
-        assertThat(ask(0, Map.of("text", "Có sân trượt tuyết ngoài trời?")).path("source").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(initial.path("suggestHandoff").asBoolean()).isFalse();
+        assertOffer(ask(0, Map.of("text", "Có sân trượt tuyết ngoài trời?")));
         var faq = Map.of("category", "Tiện ích", "question", "Phòng thử nghiệm ngày 19/11 có ghế massage?",
                 "answer", "Có ghế massage QA.", "active", true);
         assertThat(call("POST", FAQ, 0, faq).statusCode()).isEqualTo(401);
@@ -154,7 +156,7 @@ class SupportIntegrationTest {
                 .header("Origin", "https://other.invalid").GET().build();
         assertThat(HTTP.send(upgrade, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
         var status = tree(call("GET", "/api/v1/support/status", 0, null));
-        assertThat(status.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder("aiConfigured", "staffOnline");
+        assertThat(status.properties()).extracting(Map.Entry::getKey).containsExactly("staffOnline");
     }
 
     @Test
@@ -197,7 +199,7 @@ class SupportIntegrationTest {
         when(provider.available()).thenReturn(true);
         when(provider.decide(anyString(), anyList(), anyList(), anyString())).thenThrow(new ConciergeProvider.Unavailable());
         assertThat(ask(0, Map.of("text", "Giờ nhận phòng là mấy giờ?")).path("source").asString()).isEqualTo("FAQ");
-        assertThat(ask(0, Map.of("text", "Xin hỏi sân golf?")).path("source").asString()).isEqualTo("UNAVAILABLE");
+        assertOffer(ask(0, Map.of("text", "Xin hỏi sân golf?")));
         org.mockito.Mockito.doReturn(new ConciergeProvider.Decision("clarify", json.readTree("{\"topic\": \"STAY\"}")))
                 .when(provider).decide(anyString(), anyList(), anyList(), anyString());
         assertThat(ask(0, Map.of("text", "Hiện có phòng nào?")).path("source").asString()).isEqualTo("LIVE_AI");
@@ -222,6 +224,100 @@ class SupportIntegrationTest {
         org.mockito.Mockito.clearInvocations(provider);
         assertThat(ask(CUSTOMER, question).path("suppressed").asBoolean()).isTrue();
         org.mockito.Mockito.verifyNoInteractions(provider);
+    }
+
+    @Test
+    void unsupportedToolOrMissingDataStillTriesLocalRulesBeforeOfferingStaff() throws Exception {
+        var unknown = Map.of("text", "Có lớp lặn biển riêng không?");
+        assertOffer(ask(0, Map.of("action", "POLICY", "text", unknown.get("text"))));
+        when(provider.available()).thenReturn(true);
+        // No tool selected.
+        assertOffer(ask(0, unknown));
+        for (var tool : List.of(
+                new ConciergeProvider.Decision("clarify", json.valueToTree(Map.of("topic", "UNKNOWN"))),
+                new ConciergeProvider.Decision("faq", json.valueToTree(Map.of("id", -1))),
+                new ConciergeProvider.Decision("catalog", json.valueToTree(Map.of("amenity", "tàu ngầm"))))) {
+            when(provider.decide(anyString(), anyList(), anyList(), anyString())).thenReturn(tool);
+            assertOffer(ask(0, unknown));
+            var answer = ask(0, Map.of("text", "Giờ nhận phòng là mấy giờ?"));
+            assertThat(answer.path("source").asString()).isEqualTo("FAQ");
+            assertThat(answer.path("suggestHandoff").asBoolean()).isFalse();
+        }
+        var discount = ask(0, Map.of("text", "VIP được giảm bao nhiêu?"));
+        assertThat(discount.path("text").asString()).contains("VIP");
+        assertThat(discount.path("suggestHandoff").asBoolean()).isFalse();
+    }
+
+    @Test
+    void optionalHandoffPreservesContextAcrossRetriesConcurrentRequestsAndRealtimeClaim() throws Exception {
+        long id = open();
+        String path = CUSTOMER_API + "/" + id, staffPath = STAFF_API + "/" + id;
+        var prompt = Map.of("conversationId", id, "clientId", UUID.randomUUID(), "text", "Có hướng dẫn viên lặn biển không?");
+        assertOffer(ask(CUSTOMER, prompt));
+        assertOffer(ask(CUSTOMER, prompt));
+        var followup = ask(CUSTOMER, Map.of("conversationId", id, "clientId", UUID.randomUUID(), "text", "Giờ trả phòng?"));
+        assertThat(followup.path("suggestHandoff").asBoolean()).isFalse();
+        assertOffer(ask(CUSTOMER, Map.of("conversationId", id, "clientId", UUID.randomUUID(), "text", "Có lớp dạy bơi không?")));
+        assertThat(tree(call("GET", path, CUSTOMER, null)).path("status").asString()).isEqualTo("AI_ACTIVE");
+        assertThat(tree(call("GET", STAFF_API, STAFF, null)).isEmpty()).isTrue();
+        var messages = tree(call("GET", path + "/messages", CUSTOMER, null));
+        assertThat(messages.size()).isEqualTo(6);
+        assertOffer(messages.path(5).path("details"));
+        assertThat(call("POST", path + "/request-staff", OTHER, null).statusCode()).isEqualTo(404);
+        try (var agent = socket(STAFF)) {
+            var first = async(() -> call("POST", path + "/request-staff", CUSTOMER, null));
+            var second = async(() -> call("POST", path + "/request-staff", CUSTOMER, null));
+            for (var result : List.of(first, second)) {
+                assertThat(tree(result.get(6, TimeUnit.SECONDS)).path("status").asString()).isEqualTo("WAITING_STAFF");
+            }
+            agent.await("changed");
+            assertThat(open()).isEqualTo(id);
+            assertThat(tree(call("GET", STAFF_API, STAFF, null)).size()).isEqualTo(1);
+            assertThat(tree(call("POST", staffPath + "/claim", STAFF, null)).path("status").asString()).isEqualTo("STAFF_ACTIVE");
+            assertThat(tree(call("POST", path + "/request-staff", CUSTOMER, null)).path("status").asString()).isEqualTo("STAFF_ACTIVE");
+            var history = tree(call("GET", staffPath + "/messages", STAFF, null));
+            assertThat(history.values()).extracting(m -> m.path("content").asString())
+                    .containsExactlyElementsOf(messages.values().stream().map(m -> m.path("content").asString()).toList());
+        }
+    }
+
+    @Test
+    void guestQuestionRequiresLoginAndIsAttachedAtMostOnceToTheCustomerThread() throws Exception {
+        long id = open();
+        String path = CUSTOMER_API + "/" + id + "/request-staff";
+        var guestQuestion = Map.of("clientId", UUID.randomUUID(), "content", "Có lớp học lặn không?");
+        assertThat(call("POST", path, 0, guestQuestion).statusCode()).isEqualTo(401);
+        assertThat(call("POST", path, OTHER, guestQuestion).statusCode()).isEqualTo(404);
+        assertThat(call("POST", path, CUSTOMER, Map.of("content", "Không có mã")).statusCode()).isEqualTo(400);
+        for (int i = 0; i < 2; i++) {
+            assertThat(tree(call("POST", path, CUSTOMER, guestQuestion)).path("status").asString()).isEqualTo("WAITING_STAFF");
+        }
+        var messages = tree(call("GET", CUSTOMER_API + "/" + id + "/messages", CUSTOMER, null));
+        assertThat(messages.size()).isEqualTo(1);
+        assertThat(messages.path(0).path("sender").asString()).isEqualTo("CUSTOMER");
+        assertThat(messages.path(0).path("content").asString()).isEqualTo(guestQuestion.get("content"));
+    }
+
+    @Test
+    void olderStoredMessagesDoNotExposeTechnicalDetailsOrBreakRetries() throws Exception {
+        long id = open();
+        var prompt = Map.of("conversationId", id, "clientId", UUID.randomUUID(), "text", "Giờ nhận phòng?");
+        var answer = ask(CUSTOMER, prompt);
+        jdbc.update("UPDATE support_messages SET details=details-'suggestHandoff' WHERE conversation_id=? AND sender='AI'", id);
+        assertThat(ask(CUSTOMER, prompt)).isEqualTo(answer);
+        jdbc.update("""
+                UPDATE support_messages SET content='AI unavailable',details='{"source":"UNAVAILABLE","text":"AI unavailable"}'::jsonb
+                WHERE conversation_id=? AND sender='AI'
+                """, id);
+        assertOffer(ask(CUSTOMER, prompt));
+        assertThat(call("GET", CUSTOMER_API, CUSTOMER, null).body()).doesNotContain("AI unavailable");
+        assertThat(call("GET", CUSTOMER_API + "/" + id + "/messages", CUSTOMER, null).body()).doesNotContain("AI unavailable");
+    }
+
+    private static void assertOffer(JsonNode answer) {
+        assertThat(answer.path("text").asString()).isEqualTo(OFFER);
+        assertThat(answer.path("suggestHandoff").asBoolean()).isTrue();
+        assertThat(answer.path("source").asString()).isEqualTo("HOTEL_PMS");
     }
 
     @Test

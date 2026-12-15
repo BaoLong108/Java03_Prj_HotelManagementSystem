@@ -1,14 +1,14 @@
 package com.hotelpms.booking.service;
 
-import com.hotelpms.auth.entity.CustomerProfile;
 import com.hotelpms.auth.repository.CustomerProfileRepository;
 import com.hotelpms.booking.dto.BookingResponse;
 import com.hotelpms.booking.dto.CreateBookingRequest;
 import com.hotelpms.booking.entity.Booking;
 import com.hotelpms.booking.entity.BookingStatus;
 import com.hotelpms.booking.repository.BookingRepository;
+import com.hotelpms.pricing.dto.NightlyPrice;
+import com.hotelpms.pricing.dto.QuoteRequest;
 import com.hotelpms.shared.api.ApiException;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -57,8 +57,9 @@ public class BookingService {
     @Transactional
     public BookingResponse createBooking(Long customerId, CreateBookingRequest request) {
         // 1. Verify customer exists
-        CustomerProfile profile = customerProfileRepository.findById(customerId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CUSTOMER_NOT_FOUND", "Hồ sơ khách hàng không tồn tại"));
+        if (!customerProfileRepository.existsById(customerId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "CUSTOMER_NOT_FOUND", "Hồ sơ khách hàng không tồn tại");
+        }
 
         // 2. Validate time period
         if (request.startAt().compareTo(request.endAt()) >= 0) {
@@ -88,16 +89,8 @@ public class BookingService {
             );
         }
 
-        // 4. Calculate pricing snapshot
-        var snapshot = quotes.quote(new com.hotelpms.pricing.dto.QuoteRequest(request.roomTypeId(),
-                request.startAt().atOffset(java.time.ZoneOffset.UTC), request.endAt().atOffset(java.time.ZoneOffset.UTC),
-                request.guestCount()), customerId).toSnapshot();
-        BigDecimal baseAmount = snapshot.baseAmount();
-        BigDecimal discountRate = snapshot.discountRate();
-        BigDecimal discountAmount = snapshot.discountAmount();
-        BigDecimal payableAmount = snapshot.payableAmount();
-
-        // 5. Concurrency control: Find and lock an available physical room
+        // 4. Allocation locks the room type FOR SHARE until commit. Admin rate edits take
+        // an exclusive lock on the same row, so price the stay only after allocation.
         Long physicalRoomId = roomAllocationService.findAndLockAvailablePhysicalRoom(
                 request.roomTypeId(),
                 request.startAt(),
@@ -107,6 +100,16 @@ public class BookingService {
                 "ROOM_NOT_AVAILABLE",
                 "Hạng phòng này đã hết phòng trong khoảng ngày bạn chọn."
         ));
+
+        // 5. Always reprice on the server. Older clients can still book without a version.
+        var quote = quotes.quote(new QuoteRequest(request.roomTypeId(),
+                request.startAt().atOffset(java.time.ZoneOffset.UTC), request.endAt().atOffset(java.time.ZoneOffset.UTC),
+                request.guestCount()), customerId);
+        if (request.quoteVersion() != null && !request.quoteVersion().equals(quote.quoteVersion())) {
+            throw new ApiException(HttpStatus.CONFLICT, "QUOTE_CHANGED",
+                    "Giá phòng hoặc ưu đãi đã thay đổi. Vui lòng xem lại báo giá trước khi giữ phòng.");
+        }
+        var snapshot = quote.toSnapshot();
 
         // 6. Generate booking code and 15-minute hold expiration
         String bookingCode = generateBookingCode();
@@ -122,11 +125,13 @@ public class BookingService {
                 request.startAt(),
                 request.endAt(),
                 holdExpiresAt,
-                baseAmount,
-                discountRate,
-                discountAmount,
-                payableAmount
+                snapshot.baseAmount(),
+                snapshot.discountRate(),
+                snapshot.discountAmount(),
+                snapshot.payableAmount()
         );
+        booking.captureNightlyRates(quote.basePricePerNight(), quote.nightlyRates().stream()
+                .map(NightlyPrice::nightlyRate).toList());
 
         Booking saved = bookingRepository.save(booking);
         return BookingResponse.from(saved);
@@ -230,6 +235,8 @@ public class BookingService {
         requirePaid(booking.getId());
         if (booking.getEndAt().isAfter(Instant.now()))
             throw new ApiException(HttpStatus.CONFLICT, "STAY_NOT_FINISHED", "Chưa kết thúc kỳ nghỉ");
+        if (bookingRepository.hasOpenStay(booking.getId()))
+            throw new ApiException(HttpStatus.CONFLICT, "CHECKOUT_REQUIRED", "Cần xác nhận trả phòng trước khi hoàn tất kỳ nghỉ.");
         booking.complete(Instant.now());
         Booking saved = bookingRepository.save(booking);
         loyalty.awardCompletedBooking(saved.getId(), Instant.now());

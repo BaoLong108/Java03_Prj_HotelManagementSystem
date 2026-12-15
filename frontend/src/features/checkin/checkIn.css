@@ -5,6 +5,8 @@
 .journey-cover--empty { display: grid; place-items: center; background: #edf3ef; color: #26645d; }
 .journey-summary .card-heading { flex-wrap: wrap; }
 .journey-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.journey-prices { min-width: 0; }
+.journey-nightly summary { color: var(--primary); font-weight: 600; cursor: pointer; font-size: .87rem; padding-top: .65rem; }
 .journey-grid h2 { font-size: 1.2rem; }
 .journey-timeline { margin: 1.1rem 0; padding: 0; list-style: none; }
 .journey-timeline li { position: relative; display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: .75rem; padding-bottom: 1rem; }

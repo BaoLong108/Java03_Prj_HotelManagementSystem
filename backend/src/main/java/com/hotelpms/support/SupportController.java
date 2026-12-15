@@ -17,19 +17,17 @@ class SupportController {
     private final SupportChat chat;
     private final SupportConcierge concierge;
     private final SupportSockets sockets;
-    private final ConciergeProvider provider;
     private final HotelFaqs faqs;
 
-    SupportController(SupportChat chat, SupportConcierge concierge, SupportSockets sockets, ConciergeProvider provider, HotelFaqs faqs) {
+    SupportController(SupportChat chat, SupportConcierge concierge, SupportSockets sockets, HotelFaqs faqs) {
         this.chat = chat;
         this.concierge = concierge;
         this.sockets = sockets;
-        this.provider = provider;
         this.faqs = faqs;
     }
 
     @GetMapping("/support/status")
-    Map<String, Object> status() { return Map.of("aiConfigured", provider.available(), "staffOnline", sockets.onlineStaff()); }
+    Map<String, Object> status() { return Map.of("staffOnline", sockets.onlineStaff()); }
 
     @PostMapping("/support/ai/message")
     SupportConcierge.Answer ai(Authentication auth, HttpServletRequest http, @Valid @RequestBody SupportConcierge.Request request) {
@@ -40,7 +38,9 @@ class SupportController {
     Conversation open(Authentication auth) { return chat.open(Actor.from(auth)); }
 
     @PostMapping("/support/conversations/{id}/request-staff")
-    Conversation handoff(@PathVariable long id, Authentication auth) { return chat.handoff(id, Actor.from(auth)); }
+    Conversation handoff(@PathVariable long id, Authentication auth, @Valid @RequestBody(required = false) Send guestQuestion) {
+        return chat.handoff(id, Actor.from(auth), guestQuestion);
+    }
 
     @PostMapping("/staff/support/conversations/{id}/claim")
     Conversation claim(@PathVariable long id, Authentication auth) { return chat.claim(id, Actor.from(auth)); }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { errorMessage } from '../../shared/api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { bookingApi } from '../booking/api'
@@ -11,14 +12,17 @@ import type { StaySearch } from './search'
 
 export function useSelectedRoom(id: number, stay: StaySearch | null) {
   const { user, status } = useAuth()
+  const location = useLocation()
   const [revision, setRevision] = useState(0)
   const [details, setDetails] = useState<{ id: number; room?: RoomTypeResponse; error?: string }>()
-  const [result, setResult] = useState<{ key: string; available?: boolean; quote?: PriceQuote; error?: string }>()
+  const [result, setResult] = useState<{ key: string; selection?: string; available?: boolean; quote?: PriceQuote; error?: string; priceChanged?: boolean }>()
   const { arrival = '', departure = '', adults = 0, children = 0 } = stay ?? {}
   const validation = stay ? Object.values(validateStay(stay)).join(' ') : ''
   const check = stay !== null && !validation && status !== 'loading'
   const room = details?.id === id ? details.room : undefined
-  const key = [id, arrival, departure, adults, children, user?.id, status, revision].join('|')
+  const selection = [id, arrival, departure, adults, children, user?.id, status].join('|')
+  const key = [selection, revision, location.key].join('|')
+  const quotedVersion = location.state?.quoteVersion
 
   useEffect(() => {
     let controller: AbortController | undefined
@@ -39,7 +43,7 @@ export function useSelectedRoom(id: number, stay: StaySearch | null) {
   }, [id, revision])
 
   useEffect(() => {
-    if (!room || !check) return
+    if (details?.id !== id || !details.room || !check) return
     const controller = new AbortController()
     const request = { roomTypeId: id, guestCount: adults + children, startAt: toCheckInIso(arrival), endAt: toCheckOutIso(departure) }
     async function load(selected: RoomTypeResponse) {
@@ -52,14 +56,19 @@ export function useSelectedRoom(id: number, stay: StaySearch | null) {
           return
         }
         const quote = await bookingApi.quote(selected, request, controller.signal)
-        if (!controller.signal.aborted) setResult({ key, available: true, quote })
+        if (!controller.signal.aborted) setResult(previous => {
+          // Compare with the quote seen in search, or the last price before returning to this tab.
+          const last = previous?.selection === selection ? previous : undefined
+          const seen = last?.quote?.quoteVersion ?? quotedVersion
+          return { key, selection, available: true, quote, priceChanged: last?.priceChanged || Boolean(seen && seen !== quote.quoteVersion) }
+        })
       } catch (error) {
         if (!controller.signal.aborted) setResult({ key, error: errorMessage(error) })
       }
     }
-    void load(room)
+    void load(details.room)
     return () => controller.abort()
-  }, [room, check, key, id, arrival, departure, adults, children])
+  }, [details, check, key, id, arrival, departure, adults, children, quotedVersion, selection])
 
   return { room, roomError: details?.id === id ? details.error : undefined,
     current: check && result?.key === key ? result : undefined, validation,

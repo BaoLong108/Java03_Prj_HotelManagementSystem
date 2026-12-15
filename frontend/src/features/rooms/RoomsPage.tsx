@@ -1,7 +1,8 @@
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { apiAssetUrl } from '../../shared/api/client'
 import { Alert, Button, Card, LinkButton, LoadingState, PageHeader, PriceDisplay } from '../../shared/ui'
 import { ImageGallery } from './RoomCard'
+import { NightlyPrices } from '../pricing/CustomerRates'
 import { RoomSearchPage } from './RoomSearchPage'
 import { StaySearchForm } from './StaySearchForm'
 import { displayDate, hasStayDates, parseRoomTypeId, readRequestedStay, roomBookingPath, stayParams } from './search'
@@ -36,8 +37,8 @@ function RoomDetail({ id }: { id: number }) {
           <ul className="amenity-list">{room.amenities?.map(amenity => <li key={amenity}>{amenity}</li>)}</ul>
           <PriceDisplay amount={room.basePricePerNight} suffix="/ đêm · giá cơ bản" /></div></div>
       </Card>
-      <div className="room-detail-layout"><Card><h2>Lên kế hoạch kỳ nghỉ</h2><StaySearchForm compact destination={`/rooms/${id}`} />
-        <p className="small muted">Nhận phòng từ 12:00 · Trả phòng trước 10:00.</p></Card>
+      <div className="room-detail-layout"><Card><h2>Lên kế hoạch kỳ nghỉ</h2><StaySearchForm compact room={room} destination={`/rooms/${id}`} />
+        <p className="small muted">Chọn ngày đến hoặc ngày đi để xem lịch giá. Nhận phòng từ 12:00 · Trả phòng trước 10:00.</p></Card>
         <Card className="detail-quote"><h2>Báo giá kỳ nghỉ</h2>
           {!stay ? <p>Chọn ngày và số khách để kiểm tra phòng trống.</p>
             : validation ? <Alert tone="warning">{validation}</Alert>
@@ -48,14 +49,13 @@ function RoomDetail({ id }: { id: number }) {
             : quote && <>
               <p>{displayDate(stay.arrival)} → {displayDate(stay.departure)} · {quote.nights} đêm · {quote.guestCount} khách</p>
               <p><strong>Còn phòng theo lịch chọn</strong></p>
-              {quote.nightlyRates?.length ? <div className="nightly-breakdown">{quote.nightlyRates.map(night =>
-                <div key={night.date}><span>{displayDate(night.date)}</span><PriceDisplay amount={night.nightlyRate} /></div>)}</div> : null}
-              {quote.nightlyBreakdownTruncated && <p className="small muted">Hiển thị 366 đêm đầu. Tổng bên dưới bao gồm toàn bộ kỳ nghỉ.</p>}
+              {current.priceChanged && <Alert tone="warning">Giá phòng vừa thay đổi. Vui lòng xem lại báo giá mới.</Alert>}
+              <NightlyPrices price={quote} />
               <div className="detail-price-row"><span>Tiền phòng trước ưu đãi</span><PriceDisplay amount={quote.baseAmount} /></div>
               <div className="detail-price-row"><span>Ưu đãi thành viên</span><PriceDisplay amount={quote.discountAmount} /></div>
               <div className="detail-price-row detail-price-total"><span>Tổng tạm tính</span><PriceDisplay amount={quote.payableAmount} /></div>
               <p className="small muted">Voucher được áp dụng sau khi giữ phòng.</p>
-              <LinkButton to={roomBookingPath(id, stay)}>Đặt ngay</LinkButton>
+              <Link className="button button--primary" to={roomBookingPath(id, stay)} state={{ quoteVersion: quote.quoteVersion }}>Đặt ngay</Link>
             </>}
         </Card>
       </div>

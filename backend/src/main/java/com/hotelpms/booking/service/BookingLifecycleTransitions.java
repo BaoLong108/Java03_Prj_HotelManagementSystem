@@ -29,7 +29,7 @@ public class BookingLifecycleTransitions {
   if(found.isEmpty())return false;
   var booking=found.get();
   if(booking.getStatus()!=BookingStatus.CONFIRMED || booking.getEndAt().isAfter(now)
-    ||!payments.existsByBookingIdAndStatus(id,PaymentStatus.SUCCEEDED))return false;
+    ||bookings.hasOpenStay(id)||!payments.existsByBookingIdAndStatus(id,PaymentStatus.SUCCEEDED))return false;
   booking.complete(now);bookings.saveAndFlush(booking);
   loyalty.awardCompletedBooking(id,now);return true;
  }

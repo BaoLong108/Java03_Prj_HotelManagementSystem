@@ -76,6 +76,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/bookings/export.csv").hasRole("ADMIN")
                         .requestMatchers("/api/v1/staff/check-in-requests", "/api/v1/staff/check-in-requests/**")
                             .hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/staff/quick-check-in/lookup", "/api/v1/staff/quick-check-in/confirm",
+                                "/api/v1/staff/stays/check-out")
+                            .hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/staff/stays")
+                            .hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/{code}/timeline").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings/{code}/check-in-requests",
                                 "/api/v1/bookings/{code}/check-in-requests/{id}/cancel").hasRole("CUSTOMER")

@@ -52,6 +52,7 @@ class CheckInIntegrationTest {
     @Autowired UserRepository users;
     @Autowired ObjectMapper json;
     @Autowired BookingLifecycleTransitions lifecycle;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean java.time.Clock clock;
 
     private LocalDate stay;
     private OffsetDateTime checkout;
@@ -79,6 +80,7 @@ class CheckInIntegrationTest {
 
     @BeforeEach
     void setup() {
+        org.mockito.Mockito.when(clock.instant()).thenAnswer(invocation -> Instant.now());
         stay = LocalDate.now(HOTEL_ZONE).plusDays(1);
         checkout = stay.plusDays(2).atTime(10, 0).atZone(HOTEL_ZONE).toOffsetDateTime();
         user(CUSTOMER, "CUSTOMER");
@@ -97,6 +99,11 @@ class CheckInIntegrationTest {
 
     @AfterEach
     void clean() {
+        jdbc.update("DELETE FROM room_blocks WHERE physical_room_id=88001");
+        jdbc.update("DELETE FROM booking_check_ins WHERE booking_id=88010");
+        jdbc.update("DELETE FROM payment_attempts WHERE booking_id=88010");
+        jdbc.update("DELETE FROM bookings WHERE id=88010");
+        jdbc.update("DELETE FROM booking_check_ins WHERE booking_id=?", BOOKING_ID);
         jdbc.update("DELETE FROM check_in_requests WHERE booking_id=?", BOOKING_ID);
         jdbc.update("DELETE FROM loyalty_awards WHERE booking_id=?", BOOKING_ID);
         jdbc.update("DELETE FROM payment_attempts WHERE booking_id=?", BOOKING_ID);
@@ -234,6 +241,202 @@ class CheckInIntegrationTest {
         mvc.perform(get(QUEUE).param("status", "INVALIDATED").header("Authorization", auth(STAFF)))
                 .andExpect(jsonPath("$.items[0].request.id").value(id));
         assertThat(jdbc.queryForObject("SELECT status FROM check_in_requests WHERE id=?", String.class, id)).isEqualTo("PENDING");
+    }
+
+    private static final String QUICK = "/api/v1/staff/quick-check-in/";
+    private static final Map<String, String> MANUAL = Map.of("bookingCode", "qa-arrival");
+
+    @Test
+    void qrIsOwnerOnlyAndRequiresAnAuthenticatedStaffMemberAndAnIntactSignature() throws Exception {
+        pay();
+        String token = pass("TOO_EARLY");
+        assertThat(token).startsWith("SH1.").doesNotContain("QA-ARRIVAL", "Arrival fixture", "@");
+        var qr = Map.of("qrToken", token);
+        var tampered = Map.of("qrToken", token.substring(0, token.length() - 1) + (token.endsWith("A") ? "B" : "A"));
+        for (var operation : new String[]{"lookup", "confirm"}) {
+            mvc.perform(post(QUICK + operation).contentType("application/json").content(json.writeValueAsString(qr)))
+                    .andExpect(status().isUnauthorized());
+            assertThat(code(quick(operation, CUSTOMER, qr))).isEqualTo(403);
+            assertThat(code(quick(operation, STAFF, tampered))).isEqualTo(400);
+            assertThat(code(quick(operation, STAFF, Map.of("qrToken", "QA-ARRIVAL")))).isEqualTo(400);
+            assertThat(code(quick(operation, ADMIN, Map.of("qrToken", token, "bookingCode", "QA-ARRIVAL")))).isEqualTo(400);
+        }
+        mvc.perform(quick("lookup", STAFF, qr)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerName").value("Arrival fixture"))
+                .andExpect(jsonPath("$.roomTypeName").value("Arrival QA"))
+                .andExpect(jsonPath("$.roomNumber").value("QA-ARRIVAL"))
+                .andExpect(jsonPath("$.paymentStatus").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.state").value("TOO_EARLY"))
+                .andExpect(jsonPath("$.qrToken").doesNotExist()).andExpect(jsonPath("$.email").doesNotExist());
+        assertThat(code(quick("confirm", STAFF, qr))).isEqualTo(409);
+    }
+
+    @Test
+    void deskVisitIsAuditedAndClosesPendingNoticesWithoutCompletingTheBooking() throws Exception {
+        pay();
+        long request = create();
+        openStay();
+        var qr = Map.of("qrToken", pass("READY"));
+        mvc.perform(quick("confirm", STAFF, qr)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("CHECKED_IN")).andExpect(jsonPath("$.checkedInAt").isNotEmpty())
+                .andExpect(jsonPath("$.bookingStatus").value("CONFIRMED"));
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM booking_check_ins WHERE booking_id=? AND physical_room_id=88001 AND source='QR'
+                    AND checked_in_by=? AND checked_in_at IS NOT NULL
+                """, Integer.class, BOOKING_ID, STAFF)).isOne();
+        assertThat(code(review(request, ADMIN, "APPROVED", ""))).isEqualTo(409);
+        assertThat(code(submit(CUSTOMER, stay.atTime(13, 0).toString()))).isEqualTo(409);
+        mvc.perform(get(BOOKING + "/timeline").header("Authorization", auth(CUSTOMER)))
+                .andExpect(jsonPath("$.requests[0].status").value("INVALIDATED"))
+                .andExpect(jsonPath("$.checkIn.state").value("CHECKED_IN"))
+                .andExpect(jsonPath("$.checkIn.qrToken").isEmpty()).andExpect(jsonPath("$.eligibility.allowed").value(false))
+                .andExpect(jsonPath("$.milestones[?(@.stage == 'CHECKED_IN')]").isNotEmpty());
+        assertThat(code(quick("confirm", ADMIN, qr))).isEqualTo(409);
+        assertThat(code(quick("confirm", STAFF, MANUAL))).isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM loyalty_awards WHERE booking_id=?", Integer.class, BOOKING_ID)).isZero();
+        assertThat(lifecycle.complete(BOOKING_ID, checkout.toInstant())).isFalse();
+        assertThat(code(depart(STAFF, ""))).isEqualTo(200);
+        assertThat(lifecycle.complete(BOOKING_ID, checkout.toInstant())).isTrue();
+    }
+
+    private static final String STAYS = "/api/v1/staff/stays";
+
+    private RequestBuilder depart(long actor, String reason) throws Exception {
+        return post(STAYS + "/check-out").header("Authorization", auth(actor)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("bookingCode", "QA-ARRIVAL", "reason", reason)));
+    }
+
+    @Test
+    void deskIsPrivateAndRequiresRealArrivalBeforeCheckout() throws Exception {
+        mvc.perform(get(STAYS)).andExpect(status().isUnauthorized());
+        mvc.perform(get(STAYS).header("Authorization", auth(CUSTOMER))).andExpect(status().isForbidden());
+        assertThat(code(depart(CUSTOMER, "x"))).isEqualTo(403);
+        assertThat(code(depart(ADMIN, ""))).isEqualTo(409);
+        pay();
+        mvc.perform(get(STAYS).param("date", stay.toString()).header("Authorization", auth(STAFF)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].bookingCode").value("QA-ARRIVAL"));
+        mvc.perform(get(STAYS).param("date", stay.minusDays(1).toString()).header("Authorization", auth(ADMIN)))
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void cannotBypassTheArrivalDateAndMustJustifyEarlyArrivalAndLateDeparture() throws Exception {
+        pay();
+        var token = pass("TOO_EARLY");
+        var early = Map.of("qrToken", token, "reason", "  Khách đến sớm  ");
+        var midnight = stay.atStartOfDay(HOTEL_ZONE).toInstant();
+        org.mockito.Mockito.when(clock.instant()).thenReturn(midnight.minusSeconds(1));
+        assertThat(code(quick("confirm", STAFF, early))).isEqualTo(409);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(midnight);
+        mvc.perform(quick("lookup", STAFF, MANUAL)).andExpect(jsonPath("$.state").value("EARLY"));
+        assertThat(code(quick("confirm", STAFF, MANUAL))).isEqualTo(400);
+        assertThat(code(quick("confirm", ADMIN, Map.of("qrToken", token, "reason", "   ")))).isEqualTo(400);
+        assertThat(code(quick("confirm", STAFF, early))).isEqualTo(200);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(checkout.toInstant().plusSeconds(1));
+        assertThat(code(depart(ADMIN, " "))).isEqualTo(400);
+        assertThat(lifecycle.complete(BOOKING_ID, checkout.toInstant())).isFalse();
+        mvc.perform(depart(ADMIN, "  Chờ xe  ")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("CHECKED_OUT"));
+        assertThat(code(depart(STAFF, "Thử lại"))).isEqualTo(409);
+        mvc.perform(get(STAYS).header("Authorization", auth(ADMIN)))
+                .andExpect(jsonPath("$.items[0].earlyReason").value("Khách đến sớm"))
+                .andExpect(jsonPath("$.items[0].lateReason").value("Chờ xe"))
+                .andExpect(jsonPath("$.items[0].checkedOutBy").value("Arrival fixture"));
+        mvc.perform(get(BOOKING + "/timeline").header("Authorization", auth(CUSTOMER)))
+                .andExpect(jsonPath("$.checkIn.state").value("CHECKED_OUT"))
+                .andExpect(jsonPath("$.checkIn.lateReason").doesNotExist());
+        assertThat(lifecycle.complete(BOOKING_ID, checkout.toInstant().plusSeconds(5))).isTrue();
+    }
+
+    @Test
+    void earlyArrivalRespectsMaintenanceAndExactCheckoutTimeNeedsNoReason() throws Exception {
+        pay();
+        var start = stay.atTime(12, 0).atZone(HOTEL_ZONE).toInstant();
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start.minusSeconds(3600));
+        jdbc.update("""
+                INSERT INTO room_blocks(physical_room_id, start_at, end_at, reason, created_by_user_id)
+                VALUES (88001, ?, ?, 'QA', ?)
+                """, java.sql.Timestamp.from(start.minusSeconds(7200)), java.sql.Timestamp.from(start), STAFF);
+        mvc.perform(quick("confirm", STAFF, Map.of("bookingCode", "QA-ARRIVAL", "reason", "Đến sớm")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECK_IN_BLOCKED"));
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start);
+        assertThat(code(quick("confirm", STAFF, MANUAL))).isEqualTo(200);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(checkout.toInstant());
+        assertThat(code(depart(ADMIN, ""))).isEqualTo(200);
+        assertThat(code(quick("confirm", STAFF, MANUAL))).isEqualTo(409);
+    }
+
+    @Test
+    void anotherStayCannotUseThePhysicalRoomUntilDeskCheckoutEvenWhenOverdue() throws Exception {
+        pay();
+        var start = stay.atTime(12, 0).atZone(HOTEL_ZONE).toInstant();
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start);
+        assertThat(code(quick("confirm", STAFF, MANUAL))).isEqualTo(200);
+        jdbc.update("""
+                INSERT INTO bookings(id,booking_code,customer_id,room_type_id,physical_room_id,guest_count,
+                    start_at,end_at,hold_expires_at,base_amount,discount_amount,payable_amount)
+                VALUES (88010,'QA-NEXT',?,88001,88001,2,?,?,now() + interval '15 minutes',2500000,250000,2250000)
+                """, CUSTOMER, checkout.plusHours(2), checkout.plusDays(3));
+        mvc.perform(post("/api/v1/payments/demo").header("Authorization", auth(CUSTOMER)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("bookingCode", "QA-NEXT", "idempotencyKey", "desk-next"))))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.when(clock.instant()).thenReturn(checkout.plusDays(1).toInstant());
+        var next = Map.of("bookingCode", "QA-NEXT");
+        mvc.perform(quick("confirm", STAFF, next)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROOM_OCCUPIED"));
+        mvc.perform(get(STAYS).header("Authorization", auth(ADMIN))).andExpect(jsonPath("$.items.length()").value(2));
+        assertRace(depart(ADMIN, "Chờ hành lý"), depart(STAFF, "Chờ hành lý"), 200, 409);
+        assertThat(code(quick("confirm", STAFF, next))).isEqualTo(200);
+    }
+
+    @Test
+    void manualAndQrCheckInSerializeOnTheSameBooking() throws Exception {
+        pay();
+        openStay();
+        assertRace(quick("confirm", STAFF, Map.of("qrToken", pass("READY"))), quick("confirm", ADMIN, MANUAL), 200, 409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_check_ins WHERE booking_id=?", Integer.class, BOOKING_ID)).isOne();
+    }
+
+    @Test
+    void staffCannotReceiveUnpaidExpiredOrCancelledStays() throws Exception {
+        openStay();
+        for (var state : new String[]{"PENDING_PAYMENT", "EXPIRED", "CANCELLED", "CONFIRMED"}) {
+            jdbc.update("UPDATE bookings SET status=? WHERE id=?", state, BOOKING_ID);
+            mvc.perform(get(BOOKING + "/timeline").header("Authorization", auth(CUSTOMER)))
+                    .andExpect(jsonPath("$.checkIn.qrToken").isEmpty());
+            assertThat(code(quick("confirm", STAFF, MANUAL))).isEqualTo(409);
+        }
+    }
+
+    @Test
+    void paidStayRecheckedAtConfirmationEvenAfterSuccessfulLookup() throws Exception {
+        pay();
+        openStay();
+        var qr = Map.of("qrToken", pass("READY"));
+        assertThat(code(quick("lookup", STAFF, qr))).isEqualTo(200);
+        jdbc.update("UPDATE bookings SET status='CANCELLED', cancelled_at=now() WHERE id=?", BOOKING_ID);
+        assertThat(code(quick("confirm", STAFF, qr))).isEqualTo(409);
+        jdbc.update("""
+                UPDATE bookings SET status='CONFIRMED', cancelled_at=NULL, start_at=now()-interval '2 days', end_at=now()
+                WHERE id=?
+                """, BOOKING_ID);
+        mvc.perform(quick("lookup", ADMIN, MANUAL)).andExpect(jsonPath("$.state").value("CLOSED"));
+        assertThat(code(quick("confirm", ADMIN, MANUAL))).isEqualTo(409);
+    }
+
+    private void openStay() {
+        jdbc.update("UPDATE bookings SET start_at=now()-interval '1 hour' WHERE id=?", BOOKING_ID);
+    }
+
+    private String pass(String state) throws Exception {
+        var response = mvc.perform(get(BOOKING + "/timeline").header("Authorization", auth(CUSTOMER)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.checkIn.state").value(state)).andReturn().getResponse();
+        return json.readTree(response.getContentAsString()).get("checkIn").get("qrToken").asString();
+    }
+
+    private RequestBuilder quick(String operation, long actor, Map<String, String> body) throws Exception {
+        return post(QUICK + operation).header("Authorization", auth(actor)).contentType("application/json")
+                .content(json.writeValueAsString(body));
     }
 
     private void assertTerminal(String state) throws Exception {

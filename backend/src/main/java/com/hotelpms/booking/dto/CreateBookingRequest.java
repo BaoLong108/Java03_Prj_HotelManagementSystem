@@ -1,6 +1,7 @@
 package com.hotelpms.booking.dto;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import java.time.Instant;
 
@@ -15,6 +16,12 @@ public record CreateBookingRequest(
         Instant startAt,
 
         @NotNull(message = "endAt không được để trống")
-        Instant endAt
+        Instant endAt,
+
+        @Pattern(regexp = "[a-f0-9]{64}", message = "Phiên bản báo giá không hợp lệ")
+        String quoteVersion
 ) {
+    public CreateBookingRequest(Long roomTypeId, short guestCount, Instant startAt, Instant endAt) {
+        this(roomTypeId, guestCount, startAt, endAt, null);
+    }
 }

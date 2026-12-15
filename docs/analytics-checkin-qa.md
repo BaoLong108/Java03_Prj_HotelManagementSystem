@@ -40,7 +40,28 @@ Mặc định mở lúc 00:00 theo giờ Việt Nam trước ngày đến 3 ngà
 
 Một booking chỉ có một yêu cầu đang chờ hoặc đã duyệt. Khi đã từ chối hoặc khách đã rút, khách có thể gửi lại nếu còn đủ điều kiện. Khi booking không còn xác nhận hoặc đã tới giờ trả phòng, yêu cầu đang chờ hiển thị `INVALIDATED`. Đây là trạng thái suy ra từ booking và thời điểm truy vấn, giữ nguyên lịch sử gửi. Các lệnh ghi dùng cùng khóa booking với thanh toán và scheduler. Nhân viên duyệt kế hoạch đón khách. Booking, phân phòng và scheduler giữ nguyên vòng đời hiện có.
 
-## Checkpoint hoàn tất
+## Nhận và trả phòng tại quầy (V12, V14)
+
+- Tại `/my-bookings/{code}`, chủ booking đọc `GET /api/v1/bookings/{code}/timeline`. Trường `checkIn` gồm `state`, `checkedInAt` và `qrToken`. Hệ thống chỉ cấp mã cho booking đã xác nhận, có thanh toán thành công, chưa trả phòng và chưa nhận phòng. Khách có thể tải ảnh PNG từ trước giờ đến.
+- `CheckInPass.issue` ký định danh bằng HMAC với khóa dẫn xuất riêng. Chữ ký gắn với mã đặt phòng, lần xác nhận và giờ trả phòng. Mã QR không chứa tên, email, số điện thoại hoặc JWT. Khi đổi khóa ký, khách mở lại trang chi tiết để lấy mã mới.
+- Mở `/staff/quick-check-in` bằng Staff hoặc Admin. Camera cần HTTPS hoặc địa chỉ loopback và quyền của trình duyệt. Ảnh được giải mã ngay trong trình duyệt. Khi khách không mang ảnh, nhập mã đặt phòng. Xác minh danh tính tại quầy trước khi giao phòng.
+- `POST /api/v1/staff/quick-check-in/lookup` và `POST /api/v1/staff/quick-check-in/confirm` đều nhận đúng một trong hai trường JSON `qrToken` hoặc `bookingCode`. Không lưu ảnh, không đưa mã QR lên URL. Trả tên khách, mã đặt phòng, hạng, số phòng, số khách, thời gian và các trạng thái. Lỗi sai QR trả 400, xác nhận không hợp lệ hoặc trùng trả 409.
+- `QuickCheckInService.confirm` kiểm tra lại sau khi khóa booking và phòng vật lý. Chỉ chấp nhận `CONFIRMED` đã thanh toán `SUCCEEDED`, từ 00 giờ ngày đến theo giờ Việt Nam tới trước `endAt`. Trước `startAt` phải có `reason` và khoảng nhận thêm không trùng lịch chặn hoặc đơn khác chưa trả. Khi còn khách chưa trả phòng, cả QR và nhập tay đều bị chặn kể cả quá hạn.
+- Khóa chính `booking_check_ins.booking_id` giới hạn một lần nhận phòng. Ghi nhận phòng và chuyển yêu cầu còn chờ sang `INVALIDATED` trong cùng giao dịch. Yêu cầu đã duyệt vẫn được giữ để đối chiếu. Không cho gửi thêm sau khi nhận phòng.
+- Xác nhận xong, timeline có mốc `CHECKED_IN`. Booking vẫn là `CONFIRMED`. Trong lúc khách chưa trả phòng, scheduler và API hoàn tất thủ công đều không được hoàn tất booking hoặc cộng điểm.
+- Staff và Admin mở `/staff/stays`. API `GET /api/v1/staff/stays?date=YYYY-MM-DD` trả lịch theo ngày, bỏ ngày để xem hôm nay. Lịch hôm nay luôn bao gồm các lượt chưa trả quá hạn. Lịch đến và lịch đi lọc theo ngày dự kiến. Trạng thái và giờ thực tế phản ánh thông tin hiện tại.
+- `POST /api/v1/staff/stays/check-out` nhận `bookingCode` và `reason` (bắt buộc sau giờ trả, tối đa 500 ký tự). Xác nhận thành công ghi `CHECKED_OUT` và giải phóng lượt ở thực tế. Hoàn tất và tích điểm vẫn theo lịch cũ, sớm nhất là khi kết thúc thời gian đặt. Không tự tính phụ phí.
+- Với dữ liệu trước V14, đối chiếu các lượt nhận chưa có giờ trả tại quầy trước khi giao phòng. Không suy diễn giờ trả từ ngày kết thúc đặt phòng.
+
+### Quét QR trên điện thoại
+
+Mở trang nhận phòng nhanh bằng tài khoản Staff hoặc Admin qua HTTPS đáng tin cậy. Dùng chức năng cài ứng dụng hoặc thêm vào màn hình chính của trình duyệt. Biểu tượng Lễ tân mở thẳng vào trang quét. Cho phép camera, quét mã trên thiết bị của khách, đối chiếu giấy tờ rồi xác nhận. Cần kết nối đến backend. Ứng dụng không lưu hồ sơ khách để thao tác ngoại tuyến.
+
+Với Android và máy tính chạy local, có thể kết nối USB và dùng [Chrome DevTools Port forwarding](https://developer.chrome.com/docs/devtools/remote-debugging/local-server/). Trong `chrome://inspect/#devices` trên máy tính, chuyển cổng thiết bị `5173` đến `localhost:5173` (đổi cả hai cổng nếu frontend chạy ở cổng khác). Mở `http://localhost:5173/staff/quick-check-in` trên điện thoại. Giữ kết nối USB khi thử, tắt gỡ lỗi USB sau khi thử xong. URL ngrok dành riêng cho IPN của VNPay.
+
+Kiểm thử backend bằng `mvnw.cmd test -Dtest=CheckInIntegrationTest` trong `backend`. Trong `frontend`, chạy `node --experimental-strip-types --test tests/quickCheckIn.test.mjs tests/arrivals.test.mjs`. Để kiểm thử thủ công, mở hai hồ sơ trình duyệt riêng cho Customer và Staff, quét cùng ảnh lần thứ hai và kiểm tra hệ thống hiển thị đã nhận phòng.
+
+## Checkpoint ban đầu (V6)
 
 - Backend mới tại `com.hotelpms.analytics` và `com.hotelpms.booking.checkin`. Bổ sung V6, cấu hình cửa sổ yêu cầu, truy vấn PaymentAttempt và quyền API.
 - Frontend mới tại `features/analytics` và `features/checkin`. Điều hướng qua Admin, Staff và chi tiết trong Kỳ nghỉ của tôi.

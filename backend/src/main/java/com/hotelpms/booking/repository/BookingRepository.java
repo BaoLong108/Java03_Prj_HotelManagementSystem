@@ -15,6 +15,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     Optional<Booking> findByBookingCode(String bookingCode);
 
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM booking_check_ins WHERE booking_id=:id AND checked_out_at IS NULL)",
+            nativeQuery = true)
+    boolean hasOpenStay(@Param("id") long id);
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.bookingCode = :bookingCode")
     Optional<Booking> findByBookingCodeForUpdate(@Param("bookingCode") String bookingCode);

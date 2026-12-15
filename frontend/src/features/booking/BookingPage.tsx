@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { apiAssetUrl, errorMessage } from '../../shared/api/client'
+import { ApiError, apiAssetUrl, errorMessage } from '../../shared/api/client'
 import { Alert, Button, Card, LinkButton, LoadingState, PageHeader, PriceDisplay } from '../../shared/ui'
 import { Icon } from '../../shared/ui/Icon'
 import { useAuth } from '../auth/AuthProvider'
+import { NightlyPrices } from '../pricing/CustomerRates'
 import { RoomPhoto } from '../rooms/RoomCard'
 import { StaySearchForm } from '../rooms/StaySearchForm'
 import { displayDate, hasStayDates, hotelToday, nightsBetween, parseRoomTypeId, readRequestedStay, stayParams } from '../rooms/search'
@@ -15,7 +16,7 @@ import { bookingApi } from './api'
 import { BookingStatusBadge } from './BookingComponents'
 import { formatHoldTime, holdSecondsRemaining } from './hold'
 import { toCheckInIso, toCheckOutIso } from './types'
-import type { BookingResponse } from './types'
+import type { BookingResponse, NightlyBreakdown } from './types'
 import { VnpayPayment } from './VnpayPayment'
 import { VoucherInput } from './VoucherInput'
 import './bookingReview.css'
@@ -62,21 +63,25 @@ function BookingReview({ id, stay, catalog }: { id: number; stay: StaySearch | n
   const quote = current?.quote
 
   async function reserve() {
-    if (!stay || !quote || !current?.available || !user?.roles.includes('CUSTOMER') || inFlight.current) return
+    if (!stay || !quote?.quoteVersion || !current?.available || !user?.roles.includes('CUSTOMER') || inFlight.current) return
     inFlight.current = true
     setBusy(true)
     setFailure('')
     const query = new URLSearchParams(stayParams(stay))
     query.set('roomTypeId', String(id))
     try {
-      const booking = await bookingApi.create({ roomTypeId: id, guestCount: stay.adults + stay.children,
+      const booking = await bookingApi.create({ roomTypeId: id, guestCount: stay.adults + stay.children, quoteVersion: quote.quoteVersion,
         startAt: toCheckInIso(stay.arrival), endAt: toCheckOutIso(stay.departure) })
       if (active.current) {
         query.set('bookingCode', booking.bookingCode)
         navigate(`/booking?${query}`, { replace: true })
       }
     } catch (error) {
-      if (active.current) { setFailure(errorMessage(error)); retry() }
+      if (active.current) {
+        setFailure(error instanceof ApiError && error.code === 'QUOTE_CHANGED'
+          ? 'Giá vừa thay đổi. Bạn chưa giữ phòng. Vui lòng xem lại báo giá mới trước khi tiếp tục.' : errorMessage(error))
+        retry()
+      }
     } finally {
       inFlight.current = false
       if (active.current) setBusy(false)
@@ -95,7 +100,7 @@ function BookingReview({ id, stay, catalog }: { id: number; stay: StaySearch | n
             {stay && <Button variant="ghost" disabled={busy} onClick={() => setEditing(value => !value)}>{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa'}</Button>}
           </div>
             {stay && <StayDetails arrival={stay.arrival} departure={stay.departure} guests={stay.adults + stay.children} />}
-            {(!stay || editing || validation) && <StaySearchForm compact destination="/booking" roomTypeId={id} onApplied={() => setEditing(false)} />}
+            {(!stay || editing || validation) && <StaySearchForm compact destination="/booking" room={room} onApplied={() => setEditing(false)} />}
             {validation && <Alert tone="warning">{validation}</Alert>}
             {stay && !validation && (!current ? <LoadingState message="Đang kiểm tra phòng trống và báo giá…" />
               : current.error ? <><Alert>{current.error}</Alert><Button variant="secondary" onClick={retry}>Thử lại báo giá</Button></>
@@ -103,14 +108,14 @@ function BookingReview({ id, stay, catalog }: { id: number; stay: StaySearch | n
                 ? 'Số khách vượt sức chứa của hạng phòng này.' : 'Hạng phòng này đã hết phòng trong khoảng ngày bạn chọn.'} <Link to={catalog}>Xem hạng phòng khác</Link></Alert>
               : <p className="booking-available"><Icon name="check" size={17} /> Còn phòng theo lịch đã chọn</p>)}
           </Card>
-          {failure && <Alert>{failure}</Alert>}
         </div>
         <Card className="booking-price-panel"><h2>Tổng tiền kỳ nghỉ</h2>
+          {failure ? <Alert>{failure}</Alert> : current?.priceChanged && <Alert tone="warning">Giá vừa thay đổi. Vui lòng xem lại báo giá mới trước khi giữ phòng.</Alert>}
           {quote ? <><PriceBreakdown price={quote} /><p className="small muted">Giá được chốt khi giữ phòng. Bạn có thể áp dụng voucher sau bước này.</p></>
             : <p className="muted">Báo giá sẽ hiển thị khi xác nhận còn phòng theo lịch đã chọn.</p>}
           {status === 'unavailable' ? <Button variant="secondary" onClick={retryAuth}>Kiểm tra lại phiên đăng nhập</Button>
             : user?.roles.includes('CUSTOMER')
-            ? <Button busy={busy} disabled={!quote || editing} onClick={reserve}>Tiếp tục giữ phòng <Icon name="arrow" size={17} /></Button>
+            ? <Button busy={busy} disabled={!quote?.quoteVersion || editing} onClick={reserve}>Tiếp tục giữ phòng <Icon name="arrow" size={17} /></Button>
             : !user && quote && !editing ? <Link className="button button--primary" to="/login" state={{ from: location.pathname + location.search }}>Đăng nhập để giữ phòng</Link>
             : user && <p className="small muted">Dùng tài khoản khách hàng để giữ phòng.</p>}
         </Card>
@@ -284,11 +289,11 @@ function StayDetails({ arrival, departure, guests }: { arrival: string; departur
   </dl>
 }
 
-function PriceBreakdown({ price }: { price: { baseAmount: number; discountAmount: number; payableAmount: number; voucherDiscountAmount?: number } }) {
-  return <dl className="booking-price-lines">
-    <div><dt>Giá phòng gốc</dt><dd><PriceDisplay amount={price.baseAmount} /></dd></div>
+function PriceBreakdown({ price }: { price: NightlyBreakdown & { baseAmount: number; discountAmount: number; payableAmount: number; voucherDiscountAmount?: number } }) {
+  return <><NightlyPrices price={price} /><dl className="booking-price-lines">
+    <div><dt>Tiền phòng trước ưu đãi</dt><dd><PriceDisplay amount={price.baseAmount} /></dd></div>
     <div><dt>Ưu đãi thành viên</dt><dd>{price.discountAmount > 0 ? '−' : ''}<PriceDisplay amount={price.discountAmount} /></dd></div>
-    {Boolean(price.voucherDiscountAmount) && <div><dt>Giảm giá voucher</dt><dd>−<PriceDisplay amount={price.voucherDiscountAmount} /></dd></div>}
+    <div><dt>Giảm giá voucher</dt><dd>{price.voucherDiscountAmount ? '−' : ''}<PriceDisplay amount={price.voucherDiscountAmount ?? 0} /></dd></div>
     <div className="booking-total"><dt>Tổng tiền cần thanh toán</dt><dd><PriceDisplay amount={price.payableAmount} /></dd></div>
-  </dl>
+  </dl></>
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { StaySearchForm } from './StaySearchForm'
 import { hasStayDates, readRequestedStay, roomBookingPath, stayParams } from './search'
@@ -8,6 +8,7 @@ import { apiAssetUrl } from '../../shared/api/client'
 import { Alert, Badge, Button, Card, Field, LinkButton, PageHeader, PriceDisplay, Skeleton } from '../../shared/ui'
 import { Icon } from '../../shared/ui/Icon'
 import { RoomPhoto } from './RoomCard'
+import type { RoomTypeResponse } from './api'
 import './bookingPortal.css'
 
 export function RoomSearchPage() {
@@ -17,14 +18,14 @@ export function RoomSearchPage() {
   const { user } = useAuth()
   const { rooms, loading, error, validation, retry } = useRoomSearch(stay, searched, String(user?.id ?? 'guest'))
   const pricedStay = searched && !validation
-  const [type, setType] = useState('')
+  const [type, setType] = useState<RoomTypeResponse>()
   const [min, setMin] = useState('')
   const [max, setMax] = useState('')
   const [capacity, setCapacity] = useState('')
   const [amenities, setAmenities] = useState<string[]>([])
   const [sort, setSort] = useState('recommended')
   const options = [...new Set(rooms.flatMap(room => room.amenities ?? []))].sort()
-  const filtered = useMemo(() => rooms.filter(room => (!type || room.id === Number(type))
+  const filtered = useMemo(() => rooms.filter(room => (!type || room.id === type.id)
     && (!capacity || room.maxOccupancy >= Number(capacity))
     && (!pricedStay || !min || (room.quote && room.quote.payableAmount >= Number(min)))
     && (!pricedStay || !max || (room.quote && room.quote.payableAmount <= Number(max)))
@@ -37,14 +38,15 @@ export function RoomSearchPage() {
       return (a.quote.payableAmount - b.quote.payableAmount) * (sort === 'price-desc' ? -1 : 1)
     }),
   [rooms, type, capacity, min, max, amenities, sort, pricedStay])
-  function reset() { setType(''); setMin(''); setMax(''); setCapacity(''); setAmenities([]) }
+  function reset() { setType(undefined); setMin(''); setMax(''); setCapacity(''); setAmenities([]) }
   return <div className="booking-portal"><PageHeader title="Phòng & không gian"
     description="Chọn lịch nghỉ để xem phòng trống và giá cho cả kỳ nghỉ." />
-    <StaySearchForm compact />
+    <StaySearchForm compact room={rooms.find(room => room.id === type?.id) ?? type} />
     {validation && <Alert tone="warning">{validation}</Alert>}
     <div className="room-search-layout"><aside className="room-search-filters" aria-label="Bộ lọc phòng">
       <Card><div className="portal-heading"><h2>Lọc phòng</h2><Button variant="ghost" onClick={reset}>Xóa bộ lọc</Button></div>
-        <label className="field">Hạng phòng<select value={type} onChange={event => setType(event.target.value)}><option value="">Tất cả hạng phòng</option>{rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+        <label className="field">Hạng phòng<select value={type?.id ?? ''} onChange={event => setType(rooms.find(room => room.id === Number(event.target.value)))}><option value="">Tất cả hạng phòng</option>{rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+        {type && <p className="small muted">Chọn ngày đến hoặc ngày đi để mở lịch giá {type.name}.</p>}
         {pricedStay && <><Field label="Giá thấp nhất cho kỳ nghỉ (₫)" type="number" min={0} value={min} onChange={event => setMin(event.target.value)} />
           <Field label="Giá cao nhất cho kỳ nghỉ (₫)" type="number" min={0} value={max} onChange={event => setMax(event.target.value)} /></>}
         <Field label="Sức chứa tối thiểu" type="number" min={1} max={20} value={capacity} onChange={event => setCapacity(event.target.value)} />
@@ -63,9 +65,10 @@ export function RoomSearchPage() {
           return <Card key={room.id} className="portal-room-card">
           <div className="portal-room-photo"><RoomPhoto key={room.coverImageUrl} src={room.coverImageUrl ? apiAssetUrl(room.coverImageUrl) : null} alt={`Ảnh bìa ${room.name}`} thumbnail /></div>
           <div className="portal-room-copy">{pricedStay && <Badge tone={room.available ? 'success' : 'warning'}>{status}</Badge>}<h3>{room.name}</h3><p>{room.description}</p><p className="room-occupancy"><Icon name="users" size={17} />Tối đa {room.maxOccupancy} khách</p>
-            <ul className="amenity-list">{room.amenities?.map(amenity => <li key={amenity}><Icon name="check" size={14} />{amenity}</li>)}</ul><LinkButton to={detailPath} variant="secondary">Xem ảnh & chi tiết</LinkButton></div>
+            <ul className="amenity-list">{room.amenities?.map(amenity => <li key={amenity}><Icon name="check" size={14} />{amenity}</li>)}</ul>
+            <Link className="button button--secondary" to={detailPath} state={{ quoteVersion: room.quote?.quoteVersion }}>Xem ảnh & chi tiết</Link></div>
           <div className="portal-room-price">{room.quote ? <><span className="small muted">Tổng {room.quote.nights} đêm</span><PriceDisplay amount={room.quote.payableAmount} />{room.quote.discountAmount > 0 && <p className="portal-benefit">Đã giảm {room.quote.discountRate * 100}% theo hạng {room.quote.appliedTier}</p>}
-            <LinkButton to={roomBookingPath(room.id, stay)}>Đặt ngay <Icon name="arrow" size={17} /></LinkButton></>
+            <Link className="button button--primary" to={roomBookingPath(room.id, stay)} state={{ quoteVersion: room.quote.quoteVersion }}>Đặt ngay <Icon name="arrow" size={17} /></Link></>
             : room.quoteError ? <><Alert>{room.quoteError}</Alert><Button variant="secondary" onClick={retry}>Lấy lại báo giá</Button></>
               : !pricedStay ? <><PriceDisplay amount={room.basePricePerNight} suffix="/ đêm · giá cơ bản" /><LinkButton to={detailPath}>Chọn ngày nghỉ</LinkButton></>
                 : <p className="small muted">{exceedsCapacity ? 'Số khách vượt sức chứa của hạng phòng này.' : 'Hạng phòng này đã hết phòng trong khoảng ngày bạn chọn.'}</p>}</div>

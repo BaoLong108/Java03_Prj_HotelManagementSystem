@@ -20,7 +20,11 @@ Khởi động PostgreSQL, Spring Boot với profile `dev` và Vite theo hướn
 
 Bật AI bằng cách cung cấp model và khóa hợp lệ trong môi trường backend, sau đó khởi động lại. Adapter dùng Chat Completions với function calling và chấp nhận tối đa một công cụ mỗi lượt. Câu trả lời FAQ trích bản ghi công khai. Phòng, ảnh, giá và trạng thái booking lấy từ PMS. Provider chỉ nhận câu hỏi đã lọc, một phần tin nhắn do khách nhập và tiêu đề FAQ công khai. Bản ghi booking, trạng thái thanh toán và câu trả lời nội bộ được xử lý trong backend.
 
-Khi provider chưa cấu hình hoặc lỗi, widget cho biết trạng thái và vẫn dùng được các thao tác tra cứu, FAQ công khai và chat nhân viên. Câu tìm phòng có đủ ngày và số khách dùng được định dạng `20/11 đến 22/11`, `20/11/2026 đến 22/11/2026` hoặc ISO. Ngày viết tắt dùng năm hiện tại theo giờ khách sạn. Ghi rõ năm khi kỳ nghỉ qua giao thừa. Những câu hỏi tự do cần diễn giải ngữ cảnh phụ thuộc vào provider. Admin chỉ đưa vào FAQ thông tin được phép công bố. FAQ nhận/trả phòng ban đầu dùng giờ của luồng đặt phòng hiện tại.
+Khi provider chưa cấu hình, lỗi hoặc không chọn được công cụ phù hợp, hệ thống vẫn thử FAQ công khai và quy tắc tra cứu nội bộ. Câu tìm phòng có đủ ngày và số khách dùng được định dạng `20/11 đến 22/11`, `20/11/2026 đến 22/11/2026` hoặc ISO. Ngày viết tắt dùng năm hiện tại theo giờ khách sạn. Ghi rõ năm khi kỳ nghỉ qua giao thừa. Những câu hỏi tự do cần diễn giải ngữ cảnh phụ thuộc vào provider. Admin chỉ đưa vào FAQ thông tin được phép công bố. FAQ nhận/trả phòng ban đầu dùng giờ của luồng đặt phòng hiện tại.
+
+Nếu vẫn chưa giải đáp được, câu trả lời có `suggestHandoff: true`. Khách chọn **Kết nối nhân viên** để chuyển chính hội thoại đó vào hàng chờ hoặc **Tiếp tục trò chuyện** để hỏi thêm. Widget chỉ hiện hai lựa chọn cho câu trả lời mới nhất khi còn ở chế độ trợ lý. Kết quả tra cứu hợp lệ như hết phòng trong kỳ nghỉ, danh sách đơn trống hoặc hỏi lại ngày còn thiếu vẫn được trả lời trực tiếp.
+
+Khách chưa đăng nhập cần đăng nhập bằng tài khoản Customer để gặp nhân viên. Khi đi qua trang đăng nhập trong cùng phiên giao diện, khách có thể xem và xác nhận gửi kèm câu hỏi chưa được trả lời gần nhất. Câu hỏi chờ xác nhận chỉ nằm trong bộ nhớ giao diện. Các tin nhắn ẩn danh khác không được tự động nhập vào tài khoản.
 
 ## Vòng đời và dữ liệu
 
@@ -34,10 +38,10 @@ Tiền tố HTTP là `/api/v1`.
 
 | Endpoint | Vai trò / chức năng |
 | --- | --- |
-| `GET /support/status` | Trạng thái cấu hình AI và số nhân viên trực tuyến |
+| `GET /support/status` | Số nhân viên trực tuyến (`staffOnline`) |
 | `POST /support/ai/message` | FAQ, tra cứu phòng/giá, booking cá nhân theo JWT và phản hồi AI |
 | `GET, POST /support/conversations` | Customer xem lịch sử hoặc mở phiên |
-| `POST /support/conversations/{id}/request-staff` | Customer gửi yêu cầu cho nhân viên |
+| `POST /support/conversations/{id}/request-staff` | Customer gửi yêu cầu cho nhân viên. Mặc định không gửi body. Có thể gửi kèm câu hỏi trước đăng nhập bằng `{clientId, content}` sau khi xác nhận. |
 | `GET /staff/support/conversations` | Staff/Admin xem hàng chờ hoặc hội thoại mình phụ trách |
 | `POST /staff/support/conversations/{id}/claim`, `/close` | Staff/Admin nhận hoặc kết thúc |
 | `GET /{prefix}/conversations/{id}`, `/messages` | Chi tiết hoặc trang tin nhắn theo vai trò. `before` và `after` là cursor ID |

@@ -1,0 +1,20 @@
+{
+  "id": "/staff/quick-check-in",
+  "name": "SmartHotel · Lễ tân",
+  "short_name": "Lễ tân",
+  "lang": "vi",
+  "start_url": "/staff/quick-check-in",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#193840",
+  "background_color": "#faf9f6",
+  "icons": [
+    { "src": "/desk-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/desk-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/desk-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Quét QR", "url": "/staff/quick-check-in" },
+    { "name": "Lịch nhận và trả phòng", "url": "/staff/stays" }
+  ]
+}

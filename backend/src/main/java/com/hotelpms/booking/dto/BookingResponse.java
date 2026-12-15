@@ -1,9 +1,14 @@
 package com.hotelpms.booking.dto;
 
+import static com.hotelpms.booking.service.BookingService.HOTEL_ZONE;
+
 import com.hotelpms.booking.entity.Booking;
 import com.hotelpms.booking.entity.BookingStatus;
+import com.hotelpms.pricing.dto.NightlyPrice;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.stream.IntStream;
 
 public record BookingResponse(
         Long id,
@@ -26,9 +31,16 @@ public record BookingResponse(
         Instant expiredAt,
         String voucherCode,
         BigDecimal voucherDiscountAmount,
-        BigDecimal afterMembershipAmount
+        BigDecimal afterMembershipAmount,
+        BigDecimal basePricePerNight,
+        List<NightlyPrice> nightlyRates,
+        boolean nightlyBreakdownTruncated
 ) {
     public static BookingResponse from(Booking booking) {
+        var rates = booking.getNightlyRates();
+        var firstNight = booking.getStartAt().atZone(HOTEL_ZONE).toLocalDate();
+        var checkout = booking.getEndAt().atZone(HOTEL_ZONE).toLocalDate();
+        var base = booking.getBasePricePerNight();
         return new BookingResponse(
                 booking.getId(),
                 booking.getBookingCode(),
@@ -50,7 +62,11 @@ public record BookingResponse(
                 booking.getExpiredAt(),
                 booking.getVoucherCode(),
                 booking.getVoucherDiscountAmount(),
-                booking.getAfterMembershipAmount()
+                booking.getAfterMembershipAmount(),
+                base,
+                IntStream.range(0, rates.size()).mapToObj(i ->
+                        NightlyPrice.of(firstNight.plusDays(i), rates.get(i), base)).toList(),
+                !rates.isEmpty() && firstNight.plusDays(rates.size()).isBefore(checkout)
         );
     }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { apiAssetUrl } from '../../shared/api/client'
 import { Button, PriceDisplay } from '../../shared/ui'
@@ -8,7 +9,7 @@ import { RoomPhoto } from '../rooms/RoomCard'
 import { roomBookingPath, stayParams } from '../rooms/search'
 import type { ChatMessage, ConciergeAnswer, Conversation } from './api'
 
-const sourceLabels = { LIVE_AI: 'Trợ lý AI', FAQ: 'Chính sách khách sạn', HOTEL_PMS: 'Hotel PMS', UNAVAILABLE: 'Trạng thái hỗ trợ' }
+const sourceLabels = { LIVE_AI: 'Trợ lý AI', FAQ: 'Chính sách khách sạn', HOTEL_PMS: 'Hotel PMS' }
 const paymentLabels: Record<string, string> = {
   SUCCEEDED: 'Đã thanh toán', PENDING: 'Chờ xác minh', FAILED: 'Chưa thành công',
   NOT_STARTED: 'Chưa khởi tạo', REVIEW_REQUIRED: 'Cần đối soát',
@@ -47,9 +48,9 @@ export function AnswerDetails({ answer, onNavigate, onLogin }: {
   </>
 }
 
-export function SupportMessages({ messages, staff = false, older, onOlder, onNavigate, onLogin, pending, welcome }: {
+export function SupportMessages({ messages, staff = false, older, onOlder, onNavigate, onLogin, pending, welcome, handoffActions }: {
   messages: ChatMessage[]; staff?: boolean; older?: boolean; onOlder?: () => void; onNavigate?: () => void
-  onLogin?: () => void; pending?: boolean; welcome?: string
+  onLogin?: () => void; pending?: boolean; welcome?: string; handoffActions?: ReactNode
 }) {
   const container = useRef<HTMLDivElement>(null)
   const previous = useRef<number | undefined>(undefined)
@@ -67,6 +68,7 @@ export function SupportMessages({ messages, staff = false, older, onOlder, onNav
         <time dateTime={message.createdAt}>{formatDateTime(message.createdAt)}</time></header>
       <p>{message.content}</p>
       {message.details && <AnswerDetails answer={message.details} onNavigate={onNavigate} onLogin={onLogin} />}
+      {message.id === latest && handoffActions}
     </article>)}
     {pending && <p role="status">Đang xử lý…</p>}
   </div>

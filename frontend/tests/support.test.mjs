@@ -17,7 +17,7 @@ const descriptors = Object.entries({
   Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
   return [name, previous]
 })
-const { act, createElement: h } = await import('react')
+const { act, createElement: h, useState } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { MemoryRouter, Route, Routes } = await import('react-router-dom')
 const modules = resolve('node_modules')
@@ -45,6 +45,8 @@ after(async () => {
 
 const now = '2026-11-18T05:00:00Z'
 const answer = (text, more = {}) => ({ text, source: 'FAQ', rooms: [], bookings: [], loginRequired: false, suppressed: false, ...more })
+const offer = answer('Tôi chưa có đủ thông tin để hỗ trợ chính xác yêu cầu này. Bạn có muốn kết nối với nhân viên khách sạn để được tư vấn thêm không?',
+  { source: 'HOTEL_PMS', suggestHandoff: true })
 const waiting = { id: 2, status: 'WAITING_STAFF', customerName: 'Khách thử nghiệm', assignedToMe: false,
   staffOnline: false, unread: 1, preview: 'Xin chào', updatedAt: now }
 const active = { ...waiting, status: 'STAFF_ACTIVE', assignedToMe: true }
@@ -60,7 +62,7 @@ function change(field, value) {
 }
 async function mount(t, page, roles = []) {
   auth.setAuth({ user: roles.length ? { email: 'support@test.invalid', roles } : undefined })
-  supportApi.status = async () => ({ aiConfigured: false, staffOnline: 0 })
+  supportApi.status = async () => ({ staffOnline: 0 })
   const node = document.createElement('div'); document.body.append(node)
   const root = createRoot(node)
   await act(async () => root.render(h(MemoryRouter, null, h(Routes, null, h(Route, { path: '*', element: page })))))
@@ -76,14 +78,95 @@ test('guest opens chat, sees grounded FAQ loading and can minimize with Escape',
   const view = await mount(t, h(CustomerSupportWidget))
   assert.equal(view.querySelector('[role=log]'), null)
   await click(byButton(view, 'Hỗ trợ'))
-  assert.match(view.textContent, /AI chưa được cấu hình/)
+  assert.doesNotMatch(view.textContent, /AI chưa được cấu hình|AI unavailable|Provider/)
   await click(byButton(view, 'Giờ nhận / trả phòng'))
   assert.match(view.textContent, /Đang xử lý/)
   await act(async () => finish(answer('Nhận phòng lúc 12:00.')))
   assert.match(view.querySelector('[role=log]').textContent, /Chính sách khách sạn.*12:00/s)
+  assert.equal(byButton(view, 'Kết nối nhân viên'), undefined)
   await act(async () => view.querySelector('textarea').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   assert.equal(view.querySelector('[role=log]'), null)
   assert.equal(document.activeElement, byButton(view, 'Hỗ trợ'))
+})
+
+test('guest can decline a contextual offer and keep the same history without opening a private chat', async t => {
+  let asks = 0
+  supportApi.ask = async () => ++asks === 1 ? offer : answer('Khách được nhận phòng từ 12:00.')
+  supportApi.open = supportApi.handoff = async () => assert.fail('No private chat requested')
+  const view = await mount(t, h(CustomerSupportWidget))
+  await click(byButton(view, 'Hỗ trợ'))
+  await change(view.querySelector('textarea'), 'Tôi cần thuê hướng dẫn viên.')
+  await click(byButton(view, 'Gửi'))
+  const log = view.querySelector('[role=log]')
+  assert.ok(log.textContent.includes(offer.text))
+  assert.ok(byButton(log, 'Kết nối nhân viên'))
+  await click(byButton(log, 'Tiếp tục trò chuyện'))
+  assert.equal(byButton(log, 'Kết nối nhân viên'), undefined)
+  assert.equal(document.activeElement, view.querySelector('textarea'))
+  await click(byButton(view, 'Giờ nhận / trả phòng'))
+  assert.match(log.textContent, /hướng dẫn viên.*12:00/s)
+  assert.equal(byButton(log, 'Kết nối nhân viên'), undefined)
+  assert.equal(sessionStorage.getItem('hotel-pms.support-intent'), null)
+})
+
+test('guest can review their unanswered question after login before transferring it to Staff', async t => {
+  let login, request
+  function LoginSwitch() {
+    const [, update] = useState(false)
+    login = () => { auth.setAuth({ user: { email: 'guest@test.invalid', roles: ['CUSTOMER'] } }); update(true) }
+    return h(CustomerSupportWidget)
+  }
+  supportApi.ask = async () => offer
+  supportApi.list = async () => []
+  supportApi.open = async () => ({ ...waiting, status: 'AI_ACTIVE' })
+  supportApi.handoff = async (id, body) => { request = { id, body }; return waiting }
+  supportApi.get = async () => waiting
+  supportApi.messages = async () => []
+  const view = await mount(t, h(LoginSwitch))
+  const question = 'Có lớp dạy lặn không?'
+  await click(byButton(view, 'Hỗ trợ'))
+  await change(view.querySelector('textarea'), question)
+  await click(byButton(view, 'Gửi'))
+  await click(byButton(view, 'Kết nối nhân viên'))
+  await click(view.querySelector('[role=log] a[href="/login"]'))
+  assert.equal(sessionStorage.length, 1)
+  assert.equal(sessionStorage.getItem('hotel-pms.support-intent'), 'staff')
+  await act(async () => login())
+  assert.ok(view.textContent.includes(question))
+  assert.equal(request, undefined)
+  await click(byButton(view, 'Gửi yêu cầu gặp nhân viên'))
+  assert.equal(request.id, waiting.id)
+  assert.equal(request.body.content, question)
+  assert.ok(request.body.clientId)
+  assert.equal(sessionStorage.getItem('hotel-pms.support-intent'), null)
+})
+
+test('customer can connect once from the latest offer and keep all questions in the offline queue', async t => {
+  let state = { ...waiting, status: 'AI_ACTIVE' }
+  let requests = 0, finish
+  const history = [message, { ...message, id: 5, sender: 'AI', content: offer.text, details: offer }]
+  supportApi.list = async () => [state]
+  supportApi.open = async () => assert.fail('Existing thread must be reused')
+  supportApi.get = async () => state
+  supportApi.messages = async (_role, _id, cursor) => cursor ? [] : history
+  supportApi.read = async () => {}
+  supportApi.handoff = (id, draft) => {
+    assert.equal(id, state.id)
+    assert.equal(draft, undefined)
+    requests++
+    return new Promise(resolve => { finish = () => { state = waiting; resolve(state) } })
+  }
+  const view = await mount(t, h(CustomerSupportWidget), ['CUSTOMER'])
+  await click(byButton(view, 'Hỗ trợ'))
+  const connect = byButton(view.querySelector('[role=log]'), 'Kết nối nhân viên')
+  await act(async () => { connect.click(); connect.click() })
+  assert.equal(requests, 1)
+  assert.equal(connect.disabled, true)
+  await act(async () => finish())
+  assert.match(view.textContent, /Đang chờ nhân viên.*chưa có nhân viên trực tuyến.*hàng chờ/s)
+  assert.match(view.querySelector('[role=log]').textContent, /Xin chào.*Tôi chưa có đủ thông tin/s)
+  assert.equal(byButton(view, 'Kết nối nhân viên'), undefined)
+  assert.equal(byButton(view, 'Tiếp tục trò chuyện'), undefined)
 })
 
 test('guest booking and Staff handoff ask for login without creating private records', async t => {

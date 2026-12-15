@@ -8,6 +8,8 @@ import { build } from 'vite'
 
 // Exercise the real component/effects. Only HTTP results and authentication are controlled.
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true })
+dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+dom.window.HTMLDialogElement.prototype.close = function () { this.open = false }
 const globals = new Map()
 for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document,
   navigator: dom.window.navigator, IS_REACT_ACT_ENVIRONMENT: true })) {
@@ -28,7 +30,7 @@ await build({
   build: { ssr: 'tests/bookingPage.entry.tsx', outDir: output,
     rollupOptions: { external: ['react', 'react-dom', 'react-router-dom', 'react/jsx-runtime'], output: { entryFileNames: 'entry.mjs' } } },
 })
-const { BookingPage, MyBookingsPage, bookingApi, roomApi, auth, paymentApi, paymentNavigation, PaymentReturnPage } = await import(pathToFileURL(resolve(output, 'entry.mjs')).href)
+const { BookingPage, MyBookingsPage, bookingApi, roomApi, auth, paymentApi, paymentNavigation, PaymentReturnPage, ApiError } = await import(pathToFileURL(resolve(output, 'entry.mjs')).href)
 const originalApi = { ...bookingApi }
 const originalRoomApi = { ...roomApi }
 const originalPaymentApi = { ...paymentApi }
@@ -84,7 +86,7 @@ async function mount(t, overrides = {}, paymentOverrides = {}, path = Date.now()
   Object.assign(bookingApi, originalApi, {
     search: async ({ roomTypeId }) => [{ ...room, id: roomTypeId }],
     getRoomTypes: async () => [room],
-    quote: async selected => ({ roomType: selected, guestCount: 2, nights: 2, appliedTier: 'STANDARD',
+    quote: async selected => ({ roomType: selected, guestCount: 2, nights: 2, appliedTier: 'STANDARD', quoteVersion: 'reviewed',
       baseAmount: 2000000, discountRate: 0, discountAmount: 0, payableAmount: 2000000 }),
     create: async () => hold(), getByCode: async () => hold(), getMyBookings: async () => [],
     ...overrides,
@@ -359,7 +361,7 @@ test('rapid reservation attempts share one request and use the selected RoomType
   const view = await mount(t, { create: body => { requests.push(body); return pending.promise } })
   const reserve = button(view, 'Tiếp tục giữ phòng')
   await act(async () => { reserve.click(); reserve.click() })
-  assert.deepEqual(requests, [{ roomTypeId: 1, guestCount: 2, startAt: '2090-11-30T12:00:00+07:00', endAt: '2090-12-02T10:00:00+07:00' }])
+  assert.deepEqual(requests, [{ roomTypeId: 1, guestCount: 2, startAt: '2090-11-30T12:00:00+07:00', endAt: '2090-12-02T10:00:00+07:00', quoteVersion: 'reviewed' }])
   await act(async () => pending.resolve(hold()))
   assert.match(view.textContent, /BK261027-TEST01/)
 })
@@ -368,6 +370,77 @@ test('invalid RoomType ID cannot fetch a replacement', async t => {
   const view = await mount(t, { search: async () => { throw Error('unexpected search') } }, {}, '/booking?roomTypeId=-2')
   assert.match(view.textContent, /Hạng phòng không hợp lệ/)
   assert.equal(view.querySelector('.booking-selected-room'), null)
+})
+
+test('an admin price change between review and hold shows the fresh quote and requires another click', async t => {
+  const requests = []
+  const view = await mount(t, {
+    quote: async () => ({ baseAmount: requests.length ? 2300000 : 2000000, discountAmount: 0,
+      payableAmount: requests.length ? 2300000 : 2000000, quoteVersion: requests.length ? 'revised' : 'reviewed' }),
+    create: async request => {
+      requests.push(request.quoteVersion)
+      if (requests.length === 1) throw new ApiError(409, 'stale', 'QUOTE_CHANGED')
+      return hold()
+    },
+  })
+  await click(button(view, 'Tiếp tục giữ phòng'))
+  assert.deepEqual(requests, ['reviewed'])
+  assert.match(view.textContent, /Giá vừa thay đổi.*chưa giữ phòng/)
+  assert.match(payable(view), /2\.300\.000/)
+  await click(button(view, 'Tiếp tục giữ phòng'))
+  assert.deepEqual(requests, ['reviewed', 'revised'])
+})
+
+test('returning to review warns about changed nightly prices even when total is unchanged', async t => {
+  let version = 'before'
+  const view = await mount(t, { quote: async () => ({ quoteVersion: version, baseAmount: 2000000,
+    payableAmount: 2000000, discountAmount: 0 }) })
+  assert.doesNotMatch(view.textContent, /Giá vừa thay đổi/)
+  version = 'after'
+  await act(async () => window.dispatchEvent(new window.Event('focus')))
+  assert.match(view.textContent, /Giá vừa thay đổi/)
+})
+
+test('changing booking dates across months requests a fresh stay quote, never holding against a calendar quote', async t => {
+  const calls = []
+  let held
+  const view = await mount(t, {
+    quote: async (_room, body) => {
+      calls.push(body)
+      return { ...room, quoteVersion: body.guestCount === 1 ? 'month' : body.endAt, nightlyRates: [],
+        baseAmount: 1900000, discountAmount: 0, payableAmount: 1900000 }
+    },
+    create: async body => { held = body; return hold() },
+  })
+  await click(button(view, 'Chỉnh sửa'))
+  await click(view.querySelector('.stay-price-trigger'))
+  await click(view.querySelector('.stay-month-grid [aria-label^="30/11/2090"]'))
+  await click(view.querySelector('[aria-label="Tháng sau"]'))
+  await click(view.querySelector('.stay-month-grid [aria-label^="03/12/2090"]'))
+  await click(button(view, 'Áp dụng · 3 đêm'))
+  assert.equal(view.querySelector('.stay-price-dialog'), null)
+  assert.match(view.querySelector('.booking-stay-details').textContent, /03\/12\/2090.*3 đêm/)
+  const expected = { roomTypeId: 1, guestCount: 2, startAt: '2090-11-30T12:00:00+07:00', endAt: '2090-12-03T10:00:00+07:00' }
+  assert.deepEqual(calls.at(-1), expected)
+  await click(button(view, 'Tiếp tục giữ phòng'))
+  assert.deepEqual(held, { ...expected, quoteVersion: expected.endAt })
+})
+
+test('held booking shows locked nightly rates and separate benefits without asking for current prices', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: NOW })
+  const frozen = { ...hold(), basePricePerNight: 1000000, discountAmount: 200000, voucherDiscountAmount: 400000,
+    payableAmount: 1400000, nightlyRates: [{ date: '2026-11-10', nightlyRate: 1200000, deltaAmount: 200000 },
+      { date: '2026-11-11', nightlyRate: 800000, deltaAmount: -200000 }] }
+  let quotes = 0
+  const view = await mount(t, { getByCode: async () => frozen, quote: async () => { quotes++ } }, {}, '/booking?bookingCode=' + frozen.bookingCode)
+  roomApi.get = async () => ({ ...room, basePricePerNight: 4500000 })
+  await act(async () => window.dispatchEvent(new window.Event('focus')))
+  assert.equal(quotes, 0)
+  const breakdown = view.querySelector('.stay-rates').textContent
+  assert.match(breakdown, /1\.000\.000.*Tăng 200\.000.*1\.200\.000.*Giảm 200\.000.*800\.000/)
+  assert.doesNotMatch(breakdown, /12\/11\/2026|4\.500\.000/)
+  assert.match(view.querySelector('.booking-price-lines').textContent, /2\.000\.000.*Ưu đãi thành viên.*200\.000.*Giảm giá voucher.*400\.000/)
+  assert.match(payable(view), /1\.400\.000/)
 })
 
 test('a late quote for a different RoomType cannot replace the current price', async t => {

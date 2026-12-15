@@ -24,12 +24,14 @@ class CheckInPolicy {
 
     record Eligibility(boolean allowed, String reason, Instant opensAt, Instant closesAt) {}
 
-    Eligibility evaluate(Booking booking, boolean paid, boolean activeRequest, Instant now) {
+    Eligibility evaluate(Booking booking, boolean paid, boolean activeRequest, boolean arrived, Instant now) {
         var opens = booking.getStartAt().atZone(HOTEL_ZONE).toLocalDate()
                 .minusDays(daysBeforeArrival).atStartOfDay(HOTEL_ZONE).toInstant();
         var closes = booking.getEndAt();
         String reason = null;
-        if (booking.getStatus() != BookingStatus.CONFIRMED || !paid) {
+        if (arrived) {
+            reason = "Bạn đã nhận phòng tại quầy lễ tân.";
+        } else if (booking.getStatus() != BookingStatus.CONFIRMED || !paid) {
             reason = "Yêu cầu nhận phòng chỉ áp dụng cho đặt phòng đã xác nhận và thanh toán thành công.";
         } else if (!now.isBefore(closes)) {
             reason = "Đã hết thời hạn gửi hoặc xử lý yêu cầu nhận phòng.";

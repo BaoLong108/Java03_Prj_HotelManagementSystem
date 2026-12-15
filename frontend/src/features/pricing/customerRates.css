@@ -1,0 +1,110 @@
+.stay-price-trigger svg { color: var(--gold); }
+.stay-price-trigger:hover { border-color: var(--gold); }
+.dialog.stay-price-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 18px 24px 22px;
+  font-variant-numeric: tabular-nums;
+}
+.stay-price-dialog .dialog-heading { margin-bottom: 10px; }
+.stay-price-dialog .dialog-heading h2 { margin: 0; font-size: 1.18rem; }
+.stay-date-targets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stay-date-targets button {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  text-align: left;
+  font-size: .75rem;
+  color: var(--muted);
+}
+.stay-date-targets strong { display: block; font-size: .94rem; color: var(--primary); }
+.stay-date-targets [aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: #f0f5f2; }
+.stay-month, .stay-price-footer, .stay-rate-preview > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.stay-month { margin: 6px 0; }
+.stay-month .icon-button:first-child svg { transform: rotate(180deg); }
+.stay-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  gap: 4px;
+}
+.stay-month-grid > span { font-size: .75rem; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+.stay-month-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: .92rem;
+  line-height: 1.3;
+  min-height: 52px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 2px 0;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.stay-month-grid small { min-height: 1.3em; color: var(--muted); font-size: .73rem; }
+.stay-month-grid strong { position: relative; }
+.stay-month-grid strong span { position: absolute; left: calc(100% + 2px); font-size: .85rem; }
+.stay-month-grid button:disabled { background: transparent; color: var(--muted); }
+.stay-month-grid button[data-staying="true"] { box-shadow: inset 0 -3px #a0b8ae; }
+.stay-month-grid button[data-rate="up"] { background: #fff1e5; }
+.stay-month-grid button[data-rate="down"] { background: #e4f5ed; }
+.stay-adjustment[data-rate="up"], .stay-price-dialog [data-rate="up"], .stay-month-grid [data-rate="up"] small { color: #99420b; }
+.stay-adjustment[data-rate="down"], .stay-price-dialog [data-rate="down"], .stay-month-grid [data-rate="down"] small { color: #196447; }
+.stay-month-grid button[aria-pressed="true"], .stay-month-grid button:hover:not(:disabled) { border-color: var(--primary); }
+.stay-month-grid button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--primary); }
+.stay-legend {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: .8rem;
+}
+.stay-rate-preview {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-height: 4.5rem;
+  padding: 10px 14px;
+  background: #f5f5ef;
+  border-radius: 9px;
+  font-size: .93rem;
+}
+.stay-rate-preview > div { flex-wrap: wrap; }
+.stay-rate-preview > div + div, .stay-price-footer { font-size: .8rem; color: var(--muted); }
+.stay-price-footer { margin-top: 14px; }
+.stay-price-dialog .button { margin: 0; }
+.stay-rates { font-size: .84rem; margin-top: 1rem; }
+.stay-rates p { color: var(--muted); margin: 0 0 8px; font-size: .8rem; }
+.stay-rates ul { max-height: 13.75rem; margin: 0; padding: 0; overflow-y: auto; }
+.stay-rates li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; padding: .55rem 0; border-bottom: 1px solid var(--border); }
+.stay-adjustment { display: block; font-size: .74rem; font-weight: 600; }
+
+@media (max-width: 500px), (max-height: 770px) {
+  .dialog.stay-price-dialog { padding: 10px 12px 14px; max-width: calc(100vw - 12px); }
+  .stay-month-grid { gap: 2px; }
+  .stay-month-grid button { min-height: 45px; font-size: .82rem; }
+  .stay-month-grid small { font-size: .68rem; letter-spacing: -.03em; }
+  .stay-month-grid strong span { font-size: .7rem; }
+  .stay-date-targets button { padding: 6px 10px; }
+  .stay-legend, .stay-price-footer, .stay-rate-preview > div + div { font-size: .73rem; }
+  .stay-legend { gap: .6rem; margin: 8px 0; }
+  .stay-rate-preview { padding: 6px 8px; min-height: 3.75rem; font-size: .84rem; }
+  .stay-price-footer { margin-top: 8px; }
+  .stay-price-footer .button { padding-inline: 10px; }
+  .stay-month { margin: 0; }
+  .stay-price-trigger { font-size: .74rem; }
+}
+@media (max-width: 380px) {
+  .stay-price-trigger svg { display: none; }
+  .stay-month-grid small { font-size: .61rem; }
+  .stay-price-footer .button { font-size: .73rem; }
+}

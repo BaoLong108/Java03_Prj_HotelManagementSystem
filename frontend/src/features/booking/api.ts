@@ -15,7 +15,7 @@ export const bookingApi = {
     link.href = url; link.download = `booking-${code}.pdf`; link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   },
-  create: (body: CreateBookingRequest) => apiRequest<BookingResponse>('/api/v1/bookings', { method: 'POST', body }),
+  create: (body: CreateBookingRequest & { quoteVersion: string }) => apiRequest<BookingResponse>('/api/v1/bookings', { method: 'POST', body }),
   getByCode: (code: string, signal?: AbortSignal) => apiRequest<BookingResponse>(`/api/v1/bookings/${encodeURIComponent(code)}`, { signal }),
   getMyBookings: (signal?: AbortSignal) => apiRequest<BookingResponse[]>('/api/v1/bookings', { signal }),
   cancel: (code: string) => apiRequest<BookingResponse>(`/api/v1/bookings/${encodeURIComponent(code)}/cancel`, { method: 'POST' }),

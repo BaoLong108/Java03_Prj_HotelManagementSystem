@@ -57,6 +57,10 @@ const report = (filter, empty = false) => ({
 })
 const timeline = (requests = [], status = 'CONFIRMED') => ({
   booking: { bookingCode: 'BK-QA', status, startAt: time, endAt: '2026-11-12T03:00:00Z', guestCount: 2,
+    basePricePerNight: 1000000, nightlyRates: [
+      { date: '2026-11-10', nightlyRate: 1000000, deltaAmount: 0 },
+      { date: '2026-11-11', nightlyRate: 1500000, deltaAmount: 500000 },
+    ],
     baseAmount: 2500000, discountAmount: 250000, voucherDiscountAmount: 400000, payableAmount: 1850000, voucherCode: 'ABC123' },
   room: { name: 'Deluxe', coverImageUrl: '/api/v1/rooms/1/images/1' }, nights: 2,
   payment: status === 'CONFIRMED' ? { provider: 'DEMO', status: 'SUCCEEDED', amount: 1850000 } : null,
@@ -184,6 +188,8 @@ test('customer timeline shows booking snapshot and submits hotel-local time, the
   assert.match(view.textContent, /Đã thanh toán demo/)
   assert.match(view.textContent, /1\.850\.000\s*₫/)
   assert.match(view.querySelector('.journey-cover').getAttribute('alt'), /Deluxe/)
+  assert.equal(view.querySelectorAll('.journey-nightly li').length, 2)
+  assert.match(view.querySelector('.journey-nightly').textContent, /Tăng 500\.000/)
   assert.match(view.querySelector('.journey-timeline').textContent, /Đã tạo đặt phòng.*Thanh toán thành công/)
   assert.doesNotMatch(view.querySelector('.journey-timeline').textContent, /Đang lưu trú|Đã nhận phòng/)
   await change(field(view, 'Giờ đến dự kiến'), '2026-11-10T14:00')

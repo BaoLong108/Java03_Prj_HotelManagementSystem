@@ -5,7 +5,7 @@ export type Conversation = {
   customerName?: string; assignedToMe: boolean; staffOnline: boolean; unread: number; preview: string; updatedAt: string
 }
 export type ConciergeAnswer = {
-  text: string; source: 'LIVE_AI' | 'FAQ' | 'HOTEL_PMS' | 'UNAVAILABLE'
+  text: string; source: 'LIVE_AI' | 'FAQ' | 'HOTEL_PMS'; suggestHandoff?: boolean
   faqId?: number; arrival?: string; departure?: string; guests?: number; loginRequired: boolean; suppressed: boolean
   rooms: { id: number; name: string; coverImageUrl?: string; description?: string; capacity: number; amenities: string[]
     available?: number; payable?: number }[]
@@ -15,7 +15,7 @@ export type ChatMessage = { id: number; sender: 'CUSTOMER' | 'AI' | 'STAFF'; con
 export type MessageDraft = { clientId: string; content: string }
 export type FaqDraft = { category: string; question: string; answer: string; active: boolean }
 export type Faq = FaqDraft & { id: number; updatedAt: string }
-export type SupportStatus = { aiConfigured: boolean; staffOnline: number }
+export type SupportStatus = { staffOnline: number }
 
 function path(staff: boolean, id?: number, suffix = '') {
   return `/api/v1/${staff ? 'staff/' : ''}support/conversations${id === undefined ? '' : `/${id}`}${suffix}`
@@ -34,7 +34,8 @@ export const supportApi = {
     apiRequest<ChatMessage>(path(staff, id, '/messages'), { method: 'POST', body }),
   read: (staff: boolean, id: number, through: number) =>
     apiRequest<void>(path(staff, id, '/read'), { method: 'POST', body: { through } }),
-  handoff: (id: number) => apiRequest<Conversation>(path(false, id, '/request-staff'), { method: 'POST' }),
+  handoff: (id: number, guestQuestion?: MessageDraft) =>
+    apiRequest<Conversation>(path(false, id, '/request-staff'), { method: 'POST', body: guestQuestion }),
   claim: (id: number) => apiRequest<Conversation>(path(true, id, '/claim'), { method: 'POST' }),
   close: (id: number) => apiRequest<Conversation>(path(true, id, '/close'), { method: 'POST' }),
   faqList: (query: string, before?: number) => apiRequest<Faq[]>(

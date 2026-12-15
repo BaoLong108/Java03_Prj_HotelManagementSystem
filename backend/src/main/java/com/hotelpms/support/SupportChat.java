@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 class SupportChat {
@@ -61,9 +62,11 @@ class SupportChat {
     }
 
     @Transactional
-    public Conversation handoff(long id, Actor actor) {
+    public Conversation handoff(long id, Actor actor, Send guestQuestion) {
         Thread row = authorized(id, actor, false, true);
         if (row.status() == Status.CLOSED) throw conflict("Cuộc trò chuyện đã kết thúc.");
+        // A guest can explicitly attach their question after signing in. Never accept a client-supplied AI answer.
+        if (guestQuestion != null) send(id, actor, false, guestQuestion, row.status() == Status.AI_ACTIVE);
         if (row.status() == Status.AI_ACTIVE) {
             jdbc.update("UPDATE support_conversations SET status='WAITING_STAFF',updated_at=now() WHERE id=?", id);
             change(row, true);
@@ -180,10 +183,12 @@ class SupportChat {
         Long unread = jdbc.queryForObject("""
             SELECT count(*) FROM support_messages WHERE conversation_id=? AND id>? AND sender=?
             """, Long.class, row.id(), through, sender);
-        var preview = jdbc.queryForList("""
-            SELECT left(content,120) FROM support_messages
+        var preview = jdbc.query("""
+            SELECT left(content,120),sender,details->>'source' FROM support_messages
             WHERE conversation_id=? AND (NOT ? OR sender='CUSTOMER') ORDER BY id DESC LIMIT 1
-            """, String.class, row.id(), staff && row.status() == Status.WAITING_STAFF);
+            """, (rs, index) -> legacyFallback(Sender.valueOf(rs.getString(2)), rs.getString(3))
+                        ? SupportConcierge.HANDOFF.text() : rs.getString(1),
+                row.id(), staff && row.status() == Status.WAITING_STAFF);
         return new Conversation(row.id(), row.status(), staff ? row.name() : null, assigned(row, actor),
                 row.staff() != null && sockets.staffOnline(row.staff()), unread,
                 preview.isEmpty() ? "" : preview.getFirst(), row.updated());
@@ -191,9 +196,22 @@ class SupportChat {
 
     private Message message(ResultSet rs, boolean staff) throws SQLException {
         Sender sender = Sender.valueOf(rs.getString("sender"));
-        String details = rs.getString("details");
-        return new Message(rs.getLong("id"), sender, rs.getString("content"), rs.getTimestamp("created_at").toInstant(),
-                details == null || staff ? null : json.readTree(details));
+        String content = rs.getString("content");
+        String raw = rs.getString("details");
+        JsonNode details = raw == null ? null : json.readTree(raw);
+        if (details != null && legacyFallback(sender, details.path("source").asString(""))) {
+            content = SupportConcierge.HANDOFF.text();
+            details = json.valueToTree(SupportConcierge.HANDOFF);
+        } else if (details instanceof ObjectNode answer && !answer.has("suggestHandoff")) {
+            // Older JSONB answers predate the flag. Retries deserialize this field as a primitive.
+            answer.put("suggestHandoff", false);
+        }
+        return new Message(rs.getLong("id"), sender, content, rs.getTimestamp("created_at").toInstant(), staff ? null : details);
+    }
+
+    // Keep technical messages from pre-upgrade transcripts out of previews, history and retries.
+    private static boolean legacyFallback(Sender sender, String source) {
+        return sender == Sender.AI && "UNAVAILABLE".equals(source);
     }
 
     private static Thread thread(ResultSet rs, int index) throws SQLException {

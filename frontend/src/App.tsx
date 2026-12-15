@@ -27,6 +27,8 @@ const RoomCalendarPage = lazy(() => import('./features/staff/calendar/RoomCalend
 const FloorMapPage = lazy(() => import('./features/staff/floors/FloorMapPage').then(m => ({ default: m.FloorMapPage })))
 const RateCalendarPage = lazy(() => import('./features/pricing/RateCalendarPage').then(m => ({ default: m.RateCalendarPage })))
 const AnalyticsPage = lazy(() => import('./features/analytics/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
+const StaySchedulePage = lazy(() => import('./features/checkin/StaySchedulePage'))
+const QuickCheckInPage = lazy(() => import('./features/checkin/QuickCheckInPage'))
 const StaffCheckInPage = lazy(() => import('./features/checkin/StaffCheckInPage').then(m => ({ default: m.StaffCheckInPage })))
 const StaffBookings = lazy(() => import('./features/staff/bookings/DailyBookings').then(m => ({ default: m.StaffBookings })))
 const BookingExportPage = lazy(() => import('./features/staff/bookings/BookingExportPage').then(m => ({ default: m.BookingExportPage })))
@@ -65,6 +67,8 @@ export default function App() {
       </Route>
       <Route path="staff/rooms" element={<FloorMapPage />} />
       <Route path="staff/room-blocks" element={<RoomOperationsPage />} />
+      <Route path="staff/stays" element={<StaySchedulePage />} />
+      <Route path="staff/quick-check-in" element={<QuickCheckInPage />} />
       <Route path="staff/check-in-requests" element={<StaffCheckInPage />} />
       <Route path="staff/support" element={<StaffSupportPage />} />
     </Route>

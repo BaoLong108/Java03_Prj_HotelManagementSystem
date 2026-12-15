@@ -30,20 +30,22 @@ class BookingTimelineService {
     private final RoomImageService images;
     private final CheckInRequestRepository requests;
     private final CheckInPolicy policy;
+    private final QuickCheckInService quick;
 
     BookingTimelineService(BookingRepository bookings, PaymentAttemptRepository payments, RoomTypeRepository types,
-            RoomImageService images, CheckInRequestRepository requests, CheckInPolicy policy) {
+            RoomImageService images, CheckInRequestRepository requests, CheckInPolicy policy, QuickCheckInService quick) {
         this.bookings = bookings;
         this.payments = payments;
         this.types = types;
         this.images = images;
         this.requests = requests;
         this.policy = policy;
+        this.quick = quick;
     }
 
     enum Stage {
         CREATED, PAYMENT_PENDING, PAYMENT_SUCCEEDED, CONFIRMED, CHECK_IN_REQUESTED,
-        CHECK_IN_APPROVED, CHECK_IN_REJECTED, CHECK_IN_CANCELLED, COMPLETED, CANCELLED, EXPIRED
+        CHECK_IN_APPROVED, CHECK_IN_REJECTED, CHECK_IN_CANCELLED, CHECKED_IN, CHECKED_OUT, COMPLETED, CANCELLED, EXPIRED
     }
 
     record Milestone(Stage stage, Instant at) {}
@@ -54,7 +56,7 @@ class BookingTimelineService {
     }
     record Room(String name, String coverImageUrl) {}
     record Timeline(BookingResponse booking, Room room, long nights, Payment payment, boolean confirmationPdfAvailable,
-                    CheckInPolicy.Eligibility eligibility, List<CheckInRequest.CustomerView> requests, List<Milestone> milestones) {}
+                    CheckInPolicy.Eligibility eligibility, QuickCheckInService.Pass checkIn, List<CheckInRequest.CustomerView> requests, List<Milestone> milestones) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Timeline get(String code, long customerId) {
@@ -82,6 +84,9 @@ class BookingTimelineService {
                 case PENDING, INVALIDATED -> { }
             }
         }
+        var pass = quick.customerPass(booking, success.isPresent(), now);
+        add(milestones, Stage.CHECKED_IN, pass.checkedInAt());
+        add(milestones, Stage.CHECKED_OUT, pass.checkedOutAt());
         add(milestones, Stage.COMPLETED, booking.getCompletedAt());
         add(milestones, Stage.CANCELLED, booking.getCancelledAt());
         add(milestones, Stage.EXPIRED, booking.getExpiredAt());
@@ -91,7 +96,8 @@ class BookingTimelineService {
         long nights = ChronoUnit.DAYS.between(booking.getStartAt().atZone(HOTEL_ZONE).toLocalDate(),
                 booking.getEndAt().atZone(HOTEL_ZONE).toLocalDate());
         return new Timeline(BookingResponse.from(booking), new Room(type.getName(), cover), nights, payment, success.isPresent(),
-                policy.evaluate(booking, success.isPresent(), active, now), history.stream().map(CheckInRequest::forCustomer).toList(),
+                policy.evaluate(booking, success.isPresent(), active, pass.checkedInAt() != null, now), pass,
+                history.stream().map(CheckInRequest::forCustomer).toList(),
                 List.copyOf(milestones));
     }
 

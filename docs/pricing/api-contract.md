@@ -1,5 +1,16 @@
 # Pricing API – `GET /api/v1/pricing/quote`
 
+## Lịch giá cho khách và xác nhận báo giá khi giữ phòng
+
+1. Khi đã chọn hạng phòng, gọi `GET /api/v1/pricing/quote` cho khoảng ngày cần hiển thị. Để xem cả tháng, dùng ngày đầu tháng và ngày đầu tháng sau. Giá phòng theo ngày chưa trừ ưu đãi. Từng phần tử `nightlyRates` gồm `date` (ngày tại khách sạn), `nightlyRate` và `deltaAmount` (chênh lệch có dấu so với `basePricePerNight`). Ngày trả phòng không tính tiền.
+2. Khi khách duyệt kỳ nghỉ, lấy báo giá cho **đúng kỳ nghỉ** và tài khoản của khách. Gửi nguyên `quoteVersion` từ báo giá này trong JSON `POST /api/v1/bookings`. Giá của cả tháng không thay thế báo giá kỳ nghỉ.
+3. Backend tính lại sau khi khóa hạng phòng. Nếu phiên bản khác, API trả `409 QUOTE_CHANGED` và không tạo hold. Lấy báo giá mới, thông báo và để khách xác nhận lại. Client cũ không gửi phiên bản vẫn được tính theo giá hiện hành ở server.
+4. Booking mới lưu giá tiêu chuẩn và giá từng đêm tại thời điểm giữ chỗ (V13). Đọc lại các trường này từ Booking, kể cả sau thanh toán. Không tra lịch hiện tại để dựng lại booking cũ. Với dữ liệu trước V13, `basePricePerNight` trống, `nightlyRates` rỗng và các tổng tiền đã chốt vẫn giữ nguyên.
+
+Quote và Booking hiển thị tối đa 366 đêm chi tiết. Nếu `nightlyBreakdownTruncated` là `true`, tổng tiền và kiểm tra phiên bản vẫn bao gồm toàn bộ kỳ nghỉ. `quoteVersion` thay đổi kể cả khi một đêm tăng và một đêm giảm cùng số tiền.
+
+## Ghi chú lịch sử
+
 > Cập nhật 26/10/2026: Room/Loyalty adapter và public quote đã tích hợp thật. Contract đang chạy dùng JSON number cho BigDecimal của Quote/Booking, giữ serializer hiện có; ví dụ chuỗi số và các dependency còn chờ bên dưới là bản đề xuất lịch sử. Số đêm tính sau khi đổi cả hai mốc về `Asia/Ho_Chi_Minh`. Xem [contract Sprint 2 hiện tại](../sprint2-completion.md).
 
 > Tài liệu đề xuất, dành riêng cho module **pricing**. File [`docs/api-contract.md`](../../api-contract.md)

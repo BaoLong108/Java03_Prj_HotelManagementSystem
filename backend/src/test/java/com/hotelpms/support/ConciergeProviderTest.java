@@ -69,6 +69,19 @@ class ConciergeProviderTest {
     }
 
     @Test
+    void rejectedOrCancelledRequestsCanUseTheLocalFallback() {
+        var adapter = provider("key", "model", "https://provider.invalid");
+        var cancelled = new CompletableFuture<HttpResponse<byte[]>>();
+        cancelled.cancel(true);
+        when(transport.<byte[]>sendAsync(any(HttpRequest.class), any()))
+                .thenThrow(new java.util.concurrent.RejectedExecutionException()).thenReturn(cancelled);
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> adapter.decide("Question", List.of(), List.of(), "2026-11-19"))
+                    .isInstanceOf(ConciergeProvider.Unavailable.class);
+        }
+    }
+
+    @Test
     void timeoutCancelsOnceAndReturnsUnavailable() {
         var stalled = new CompletableFuture<HttpResponse<byte[]>>();
         when(transport.<byte[]>sendAsync(any(HttpRequest.class), any())).thenReturn(stalled);

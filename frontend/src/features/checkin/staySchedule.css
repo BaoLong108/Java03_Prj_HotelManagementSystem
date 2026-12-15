@@ -1,0 +1,42 @@
+.desk-page { display: grid; gap: .9rem; margin: 0 auto; max-width: 82rem; }
+.desk-page > * { min-width: 0; }
+.desk-page .page-heading { margin-bottom: .5rem; }
+.desk-toolbar, .desk-filters { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.desk-toolbar input { font: inherit; font-weight: 600; color: var(--ink); padding: .65rem .8rem; border: 1px solid var(--border); border-radius: .5rem; background: white; min-width: 0; }
+.desk-toolbar .button--ghost { margin-left: auto; }
+.desk-week { display: grid; grid-template-columns: auto repeat(7, minmax(0, 1fr)) auto; align-items: center; gap: .45rem; margin-top: .9rem; }
+.desk-week > .icon-button:first-child { transform: rotate(180deg); }
+.desk-week [aria-pressed], .desk-filters button { font: inherit; color: var(--primary); border-radius: .65rem; background: #f4f6f2; border: 1px solid transparent; padding: .6rem; }
+.desk-week [aria-pressed] { display: grid; justify-items: center; gap: .25rem; font-size: .83rem; }
+.desk-week strong { font-size: 1.14rem; }
+.desk-filters button { display: flex; gap: .55rem; padding: .6rem .85rem; background: white; border-color: var(--border); font-size: .85rem; }
+.desk-page button[aria-pressed=true] { color: white; background: var(--primary); }
+.desk-page button[aria-pressed=false]:hover { border-color: var(--gold); }
+.desk-row { display: grid; align-items: center; gap: 1rem; grid-template-columns: 1fr 1.2fr 1.6fr 1.6fr 8.5rem; padding: 1.1rem; font-size: .9rem; }
+.desk-row.is-late { border-left: 4px solid #ac3935; }
+.desk-row > div { display: grid; gap: .25rem; justify-items: start; overflow-wrap: anywhere; min-width: 0; }
+.desk-row small { font-size: .8rem; color: var(--muted); }
+.desk-row p { font-size: .82rem; color: #82511d; }
+.desk-row .button { padding-inline: .55rem; }
+.desk-room { align-self: stretch; align-content: center; border-right: 1px solid var(--border); color: var(--ink); }
+.desk-room strong { font-size: 1.06rem; }
+.desk-dialog .alert { margin-top: 1rem; }
+.desk-dialog p + p { margin-top: .4rem; }
+@media(max-width: 1120px) {
+  .desk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .desk-row .button { grid-column: 1 / -1; }
+}
+@media(max-width: 620px) {
+  .desk-page .page-heading .button { width: 100%; }
+  .desk-calendar, .desk-row { padding: .8rem; }
+  .desk-week { gap: 2px; }
+  .desk-week .icon-button { width: 22px; }
+  .desk-week [aria-pressed] { padding-inline: 0; font-size: .72rem; border-radius: .4rem; }
+  .desk-week strong { font-size: .97rem; }
+  .desk-filters { gap: .35rem; }
+  .desk-filters button { padding: .55rem; gap: .3rem; font-size: .79rem; }
+  .desk-toolbar { gap: .3rem; }
+  .desk-toolbar input { flex: 1 1 7rem; width: 120px; padding-inline: .4rem; }
+  .desk-toolbar .button { padding-inline: .55rem; }
+  .desk-dialog .button { width: 100%; }
+}

@@ -1,6 +1,13 @@
 export type BookingStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED'
 
-export type BookingResponse = {
+export type NightlyRate = { date: string; nightlyRate: number; deltaAmount: number }
+export type NightlyBreakdown = {
+  basePricePerNight?: number | null
+  nightlyRates?: NightlyRate[]
+  nightlyBreakdownTruncated?: boolean
+}
+
+export type BookingResponse = NightlyBreakdown & {
   id: number
   bookingCode: string
   customerId: number
@@ -44,17 +51,15 @@ export type RoomType = {
   amenities?: string[]
 }
 
-export type PriceQuote = {
+export type PriceQuote = NightlyBreakdown & {
   roomType: RoomType
   nights: number
   guestCount: number
-  basePricePerNight?: number
+  quoteVersion: string
   baseAmount: number
   discountRate: number
   discountAmount: number
   payableAmount: number
-  nightlyRates?: { date: string; nightlyRate: number }[]
-  nightlyBreakdownTruncated?: boolean
 }
 
 export const bookingStatusLabels: Record<BookingStatus, string> = {

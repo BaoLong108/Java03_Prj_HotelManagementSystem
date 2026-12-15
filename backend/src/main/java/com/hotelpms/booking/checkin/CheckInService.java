@@ -21,13 +21,15 @@ class CheckInService {
     private final PaymentAttemptRepository payments;
     private final CheckInRequestRepository requests;
     private final CheckInPolicy policy;
+    private final QuickCheckInService quick;
 
     CheckInService(BookingRepository bookings, PaymentAttemptRepository payments,
-            CheckInRequestRepository requests, CheckInPolicy policy) {
+            CheckInRequestRepository requests, CheckInPolicy policy, QuickCheckInService quick) {
         this.bookings = bookings;
         this.payments = payments;
         this.requests = requests;
         this.policy = policy;
+        this.quick = quick;
     }
 
     record Submission(@NotNull LocalDateTime estimatedArrival, Boolean earlyCheckInRequested, @Size(max = 500) String arrivalNote) {}
@@ -100,7 +102,8 @@ class CheckInService {
 
     private void requireEligible(Booking booking, boolean active, Instant now) {
         var eligible = policy.evaluate(booking,
-                payments.existsByBookingIdAndStatus(booking.getId(), PaymentStatus.SUCCEEDED), active, now);
+                payments.existsByBookingIdAndStatus(booking.getId(), PaymentStatus.SUCCEEDED), active,
+                quick.checkedInAt(booking.getId()) != null, now);
         if (!eligible.allowed()) throw new ApiException(HttpStatus.CONFLICT, "CHECK_IN_UNAVAILABLE", eligible.reason());
     }
 

@@ -13,6 +13,8 @@ const titles: Record<string, string> = {
   '/account/transactions': 'Lịch sử giao dịch',
   '/staff': 'Tổng quan vận hành', '/staff/bookings': 'Tra cứu booking', '/staff/calendar': 'Lịch phòng',
   '/staff/rooms': 'Sơ đồ tầng', '/admin': 'Quản trị khách sạn', '/admin/rooms': 'Danh mục phòng', '/admin/rate-calendar': 'Lịch giá phòng',
+  '/staff/stays': 'Lịch nhận & trả phòng',
+  '/staff/quick-check-in': 'Nhận phòng nhanh',
   '/staff/check-in-requests': 'Yêu cầu nhận phòng', '/admin/analytics': 'Phân tích doanh thu',
   '/staff/room-blocks': 'Chặn và mở phòng',
   '/admin/booking-export': 'Xuất lịch đặt phòng', '/admin/payment-reconciliation': 'Đối soát thanh toán',
@@ -93,6 +95,8 @@ type NavItem = { to: string; label: string; icon: IconName; admin?: boolean }
 const workspaceNav: NavItem[] = [
   { to: '/staff', label: 'Tổng quan', icon: 'grid' }, { to: '/staff/bookings', label: 'Đặt phòng', icon: 'calendar' },
   { to: '/staff/calendar', label: 'Lịch phòng', icon: 'clock' }, { to: '/staff/rooms', label: 'Sơ đồ tầng', icon: 'bed' },
+  { to: '/staff/stays', label: 'Lịch nhận & trả phòng', icon: 'calendar' },
+  { to: '/staff/quick-check-in', label: 'Nhận phòng nhanh', icon: 'qr' },
   { to: '/staff/check-in-requests', label: 'Yêu cầu nhận phòng', icon: 'key' },
   { to: '/staff/room-blocks', label: 'Chặn và mở phòng', icon: 'settings' },
   { to: '/staff/support', label: 'Hỗ trợ khách hàng', icon: 'users' },
@@ -113,10 +117,21 @@ export function StaffLayout() {
   const [query, setQuery] = useState('')
   const location = useLocation()
   const canManage = user?.roles.some((role) => role === 'STAFF' || role === 'ADMIN')
+  useEffect(() => {
+    if (canManage && window.isSecureContext && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker.register('/desk-worker.js', { scope: '/staff/' }).catch(() => {
+        // The online pages still work in browsers that disable service workers.
+      })
+    }
+  }, [canManage])
   const items = workspaceNav.filter((item) => canManage && (!item.admin || user?.roles.includes('ADMIN')))
   useEffect(() => { setMobile(false); setSearchOpen(false); setQuery('') }, [location.pathname])
   const nav = <nav className="sidebar-nav" aria-label="Quản lý khách sạn">{items.map((item) => <NavLink to={item.to} end key={item.to} title={collapsed ? item.label : undefined}><Icon name={item.icon} /><span>{item.label}</span></NavLink>)}</nav>
-  return <div className={`workspace-shell ${collapsed ? 'workspace-shell--collapsed' : ''}`}><a href="#main-content" className="skip-link">Đến nội dung chính</a>
+  return <div className={`workspace-shell ${collapsed ? 'workspace-shell--collapsed' : ''}`}>{canManage && <>
+      <link rel="manifest" href="/staff.webmanifest" />
+      <link rel="apple-touch-icon" href="/desk-192.png" />
+      <meta name="theme-color" content="#193840" />
+    </>}<a href="#main-content" className="skip-link">Đến nội dung chính</a>
     <aside className="sidebar"><Brand workspace /><div className="property-label"><span className="property-tile"><Icon name="building" /></span><div><strong>Hotel PMS Mini</strong><small>Quản lý khách sạn</small></div></div><p className="nav-caption">KHÔNG GIAN LÀM VIỆC</p>{nav}
       <div className="sidebar-bottom"><Link to="/" className="sidebar-return"><Icon name="arrow" size={18} /><span>Về website khách sạn</span></Link><button className="collapse-button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} aria-expanded={!collapsed}><Icon name="panel" /><span>Thu gọn</span></button></div></aside>
     <div className="workspace"><header className="workspace-header"><div className="breadcrumb"><button className="icon-button mobile-only" aria-label="Mở menu quản lý" onClick={() => setMobile(true)}><Icon name="menu" /></button><Link to="/staff" className="breadcrumb-root">Không gian quản lý</Link><span className="breadcrumb-slash">/</span><span>{titles[location.pathname] ?? (location.pathname.startsWith('/admin/members/') ? 'Hồ sơ khách hàng' : 'Trang')}</span></div>

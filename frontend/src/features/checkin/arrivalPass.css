@@ -1,0 +1,17 @@
+.card.arrival-pass { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 30%); padding: 0; overflow: hidden; border-color: #d2dcd4; background: linear-gradient(115deg, #edf4ef, #fbfbf6 66%); }
+.arrival-copy { padding: clamp(1.2rem, 3vw, 2rem); align-self: center; }
+.arrival-copy .eyebrow, .arrival-actions, .arrival-window { display: flex; align-items: center; gap: .55rem; }
+.arrival-copy .eyebrow { color: #796033; margin-bottom: .6rem; }
+.arrival-copy h2 { font-size: clamp(1.35rem, 2.5vw, 1.75rem); margin-bottom: .4rem; }
+.arrival-copy p { max-width: 58ch; line-height: 1.6; }
+.arrival-window { font-size: .88rem; color: #245748; font-weight: 600; margin: .75rem 0 1.1rem; }
+.arrival-window svg { flex: none; }
+.arrival-actions { flex-wrap: wrap; }
+.arrival-ticket { display: grid; place-items: center; align-content: center; gap: .6rem; padding: 1.15rem; border-left: 1px dashed #b5c8bf; background: #e6eee7; }
+.arrival-ticket strong { letter-spacing: .12em; font-size: .8rem; }
+.arrival-ticket img { border-radius: .75rem; max-width: 100%; height: auto; box-shadow: 0 3px 15px #1938400d; }
+@media (max-width: 660px) {
+  .card.arrival-pass { grid-template-columns: 100%; }
+  .arrival-ticket { grid-row: 1; border-left: none; border-bottom: 1px dashed #b5c8bf; }
+  .arrival-actions .button { width: 100%; }
+}

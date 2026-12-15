@@ -1,15 +1,21 @@
 package com.hotelpms.pricing;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.hotelpms.auth.repository.UserRepository;
 import com.hotelpms.auth.service.JwtService;
+import com.hotelpms.booking.dto.CreateBookingRequest;
 import com.hotelpms.booking.dto.FloorOverview;
+import com.hotelpms.booking.service.BookingService;
 import com.hotelpms.booking.service.StaffReadService;
+import com.hotelpms.pricing.service.RateCalendarService;
+import com.hotelpms.shared.api.ApiException;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
@@ -28,14 +34,17 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestContext;
 import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.AbstractTestExecutionListener;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
+@ActiveProfiles("test")
 @SpringBootTest(properties = { "app.booking.scheduler.enabled=false", "app.loyalty.scheduler.enabled=false" })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -76,6 +85,9 @@ class OperationsIntegrationTest {
     @Autowired JwtService jwt;
     @Autowired UserRepository users;
     @Autowired StaffReadService reads;
+    @Autowired BookingService bookings;
+    @Autowired RateCalendarService rates;
+    @Autowired TransactionTemplate transactions;
 
     @BeforeEach
     void seed() {
@@ -92,6 +104,7 @@ class OperationsIntegrationTest {
 
     @AfterEach
     void clean() {
+        jdbc.update("DELETE FROM payment_attempts WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)", CUSTOMER);
         jdbc.update("DELETE FROM bookings WHERE customer_id=?", CUSTOMER);
         jdbc.update("DELETE FROM room_blocks WHERE created_by_user_id=?", ADMIN);
         jdbc.update("DELETE FROM room_rate_rules WHERE room_type_id IN (?,?)", TYPE, INACTIVE_TYPE);
@@ -179,6 +192,122 @@ class OperationsIntegrationTest {
     }
 
     @Test
+    void mixedNightsRequireNewReviewEvenAtSameTotalAndSurvivePayment() throws Exception {
+        String oldVersion = priceVersion();
+        long high = createRule("OVERRIDE", "2032-02-28", "2032-02-28", 1000000);
+        createRule("HOLIDAY", "2032-02-29", "2032-02-29", 600000);
+        createRule("OVERRIDE", "2032-03-02", "2032-03-02", 1600000); // Checkout, not a billed night.
+        var result = mvc.perform(get("/api/v1/pricing/quote").param("roomTypeId", "" + TYPE).param("guestCount", "2")
+                        .param("startAt", "2032-02-28T05:00:00Z").param("endAt", "2032-03-02T03:00:00Z"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.nightlyRates.length()").value(3))
+                .andExpect(jsonPath("$.nightlyRates[0].deltaAmount").value(200000))
+                .andExpect(jsonPath("$.nightlyRates[1].date").value("2032-02-29"))
+                .andExpect(jsonPath("$.nightlyRates[1].deltaAmount").value(-200000))
+                .andExpect(jsonPath("$.nightlyRates[2].deltaAmount").value(0))
+                .andExpect(jsonPath("$.baseAmount").value(2400000)).andExpect(jsonPath("$.payableAmount").value(2400000))
+                .andReturn();
+        String guestVersion = json.readTree(result.getResponse().getContentAsString()).get("quoteVersion").asText();
+        String version = priceVersion();
+        assertThat(version).isNotEqualTo(oldVersion).isNotEqualTo(guestVersion);
+        var token = auth(CUSTOMER);
+        for (String stale : new String[]{oldVersion, guestVersion}) {
+            mvc.perform(post("/api/v1/bookings").header("Authorization", token)
+                            .contentType("application/json").content(json.writeValueAsString(holdRequest(stale))))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_CHANGED"));
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE customer_id=?", Long.class, CUSTOMER)).isZero();
+        var held = mvc.perform(post("/api/v1/bookings").header("Authorization", token)
+                        .contentType("application/json").content(json.writeValueAsString(holdRequest(version))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.discountAmount").value(240000))
+                .andExpect(jsonPath("$.payableAmount").value(2160000)).andReturn();
+        String code = json.readTree(held.getResponse().getContentAsString()).get("bookingCode").asText();
+        mvc.perform(patch(RATES + "/" + high + "/deactivate").param("roomTypeId", "" + TYPE)
+                .header("Authorization", auth(ADMIN))).andExpect(status().isNoContent());
+        assertThat(priceVersion()).isNotEqualTo(version);
+        mvc.perform(post("/api/v1/payments/demo").header("Authorization", token).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("bookingCode", code, "idempotencyKey", "demo-" + code))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.requestedAmount").value(2160000));
+        mvc.perform(patch(CALENDAR + "/" + TYPE + "/base-rate").header("Authorization", auth(ADMIN))
+                .contentType("application/json").content("{\"nightlyRate\":900000}")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/bookings/" + code).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.basePricePerNight").value(800000))
+                .andExpect(jsonPath("$.nightlyRates.length()").value(3))
+                .andExpect(jsonPath("$.nightlyRates[0].nightlyRate").value(1000000))
+                .andExpect(jsonPath("$.nightlyRates[1].deltaAmount").value(-200000))
+                .andExpect(jsonPath("$.nightlyRates[2].nightlyRate").value(800000))
+                .andExpect(jsonPath("$.payableAmount").value(2160000));
+    }
+
+    @Test
+    void truncationOnlyLimitsRenderingAndAnOverrideAtBaseCanMaskAHoliday() throws Exception {
+        var query = get("/api/v1/pricing/quote").param("roomTypeId", "" + TYPE).param("guestCount", "2")
+                .param("startAt", "2032-01-01T05:00:00Z").param("endAt", "2033-01-02T03:00:00Z");
+        var initial = mvc.perform(query).andExpect(status().isOk())
+                .andExpect(jsonPath("$.nightlyBreakdownTruncated").value(true))
+                .andExpect(jsonPath("$.nightlyRates.length()").value(366))
+                .andExpect(jsonPath("$.baseAmount").value(293600000)).andReturn();
+        String version = json.readTree(initial.getResponse().getContentAsString()).get("quoteVersion").asText();
+        createRule("HOLIDAY", "2033-01-01", "2033-01-01", 1200000);
+        var changed = mvc.perform(query).andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseAmount").value(294000000)).andReturn();
+        assertThat(json.readTree(changed.getResponse().getContentAsString()).get("quoteVersion").asText())
+                .isNotEqualTo(version);
+        createRule("OVERRIDE", "2033-01-01", "2033-01-01", 800000);
+        mvc.perform(query).andExpect(status().isOk()).andExpect(jsonPath("$.quoteVersion").value(version))
+                .andExpect(jsonPath("$.baseAmount").value(293600000));
+    }
+
+    @Test
+    void holdWaitsForConcurrentAdminEditThenRepricesUnderTypeLock() throws Exception {
+        var request = holdRequest(priceVersion());
+        var pending = transactions.execute(status -> {
+            rates.setBaseRate(TYPE, new BigDecimal("860000.25"));
+            var hold = CompletableFuture.supplyAsync(() -> {
+                try {
+                    bookings.createBooking(CUSTOMER, request);
+                    return "CREATED";
+                } catch (ApiException conflict) {
+                    return conflict.getCode();
+                }
+            });
+            // Wait for the hold's actual PostgreSQL lock wait before committing the rate edit.
+            await().pollInSameThread().atMost(10, TimeUnit.SECONDS).until(() -> jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM pg_locks
+                    WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+                    """, Boolean.class));
+            return hold;
+        });
+        assertThat(pending.get(10, TimeUnit.SECONDS)).isEqualTo("QUOTE_CHANGED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE customer_id=?", Long.class, CUSTOMER)).isZero();
+    }
+
+    @Test
+    void legacyBookingsDoNotInventNightlyRatesFromCurrentPricing() throws Exception {
+        booking(86011, "CONFIRMED", AS_OF, AS_OF.plusSeconds(86400), AS_OF.minusSeconds(60));
+        createRule("HOLIDAY", "2032-02-28", "2032-02-28", 1800000);
+        mvc.perform(get("/api/v1/bookings/OPS-86011").header("Authorization", auth(CUSTOMER)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.baseAmount").value(800000))
+                .andExpect(jsonPath("$.basePricePerNight").doesNotExist())
+                .andExpect(jsonPath("$.nightlyRates").isEmpty());
+    }
+
+    private CreateBookingRequest holdRequest(String version) {
+        return new CreateBookingRequest(TYPE, (short) 2, Instant.parse("2032-02-28T05:00:00Z"),
+                Instant.parse("2032-03-02T03:00:00Z"), version);
+    }
+
+    private String priceVersion() throws Exception {
+        var request = holdRequest(null);
+        var response = mvc.perform(get("/api/v1/pricing/quote").param("roomTypeId", "" + TYPE).param("guestCount", "2")
+                        .param("startAt", request.startAt().toString()).param("endAt", request.endAt().toString())
+                        .header("Authorization", auth(CUSTOMER)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        return json.readTree(response.getContentAsString()).get("quoteVersion").asText();
+    }
+
+    @Test
     void previewEditAndDeactivateKeepExistingHoldPrice() throws Exception {
         long id = createRule("OVERRIDE", "2032-02-28", "2032-02-29", 1200000);
         String changed = draft(TYPE, "OVERRIDE", "2032-02-29", "2032-02-29", 1400000);
@@ -200,7 +329,10 @@ class OperationsIntegrationTest {
         mvc.perform(get(CALENDAR).param("roomTypeId", "" + TYPE).param("month", "2032-02").header("Authorization", auth(ADMIN)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.nights[28].nightlyRate").value(850000.25));
         mvc.perform(get("/api/v1/bookings/" + code).header("Authorization", auth(CUSTOMER)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.baseAmount").value(2400000)).andExpect(jsonPath("$.payableAmount").value(2160000));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.baseAmount").value(2400000)).andExpect(jsonPath("$.payableAmount").value(2160000))
+                .andExpect(jsonPath("$.basePricePerNight").value(800000))
+                .andExpect(jsonPath("$.nightlyRates[0].nightlyRate").value(1200000))
+                .andExpect(jsonPath("$.nightlyRates[1].deltaAmount").value(400000));
     }
 
     @Test
