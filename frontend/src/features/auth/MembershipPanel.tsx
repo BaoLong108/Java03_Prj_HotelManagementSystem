@@ -34,6 +34,34 @@ export function MembershipPanel() {
     return () => controller.abort()
   }, [page, revision])
 
+  // Checkout can happen on a different device while the customer keeps this page open.
+  useEffect(() => {
+    if (summary.status !== 'success') return
+    const controller = new AbortController()
+    let pending = false
+    async function refresh() {
+      if (pending || summary.status !== 'success') return
+      pending = true
+      try {
+        const next = await membershipApi.summary(controller.signal)
+        const old = summary.data
+        if (!controller.signal.aborted && (next.pointsBalance !== old.pointsBalance ||
+          next.eligibleSpendTotal !== old.eligibleSpendTotal || next.tierCode !== old.tierCode)) {
+          setPage(0)
+          setRevision(value => value + 1)
+        }
+      } catch { /* Keep the last confirmed balance during a temporary disconnect. */ }
+      finally { pending = false }
+    }
+    window.addEventListener('focus', refresh)
+    const timer = window.setInterval(() => { if (!document.hidden) void refresh() }, 5000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [summary])
+
   function changePage(next: number) {
     setHistory({ status: 'loading' })
     setPage(next - 1)
@@ -55,7 +83,7 @@ export function MembershipPanel() {
           <progress id="membership-progress" value={summary.data.eligibleSpendTotal} max={summary.data.nextTierSpend ?? 1} />
           <span>Còn <PriceDisplay amount={summary.data.remainingSpend} /> chi tiêu hợp lệ để lên hạng.</span>
         </div> : <p>Bạn đang ở hạng Diamond, hạng cao nhất của chương trình.</p>}
-        <p>Điểm chỉ được cộng một lần sau khi kỳ nghỉ đã thanh toán và hoàn tất. Hạng mới áp dụng cho báo giá tiếp theo; giá booking cũ được giữ nguyên.</p>
+        <p>Khi lễ tân xác nhận trả phòng, bạn được cộng điểm một lần theo số tiền đã thanh toán và xét hạng ngay. Hạng mới áp dụng cho báo giá tiếp theo.</p>
       </>}
     </Card>
     <VoucherWallet pointsBalance={summary.status === 'success' ? summary.data.pointsBalance : undefined} onRedeemed={() => setRevision(value => value + 1)} />

@@ -49,6 +49,10 @@ function deferred() {
 }
 function user(id = 1, roles = ['CUSTOMER']) { return { id, fullName: 'Demo Customer', email: 'demo@test.invalid', roles } }
 async function mount(t, overrides = {}, currentUser = user(), voucherOverrides = {}) {
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/api/v1/customers/me/notification-email')
+    return Response.json({ maskedEmail: 'gu***@example.test', useLoginEmail: false, mailEnabled: true })
+  })
   voucherApi.offers = async () => []
   voucherApi.wallet = async () => ({ content: [], page: 0, totalPages: 0, totalElements: 0 })
   Object.assign(voucherApi, voucherOverrides)
@@ -78,6 +82,17 @@ test('account shows server tier, spend, points and progress with the real award 
   assert.ok(container.querySelector('a[href="/my-bookings"]'))
 })
 
+test('an open account refreshes the balance, tier and ledger after desk checkout', async t => {
+  const { container } = await mount(t)
+  membershipApi.summary = async () => ({ ...summary, pointsBalance: 3000, eligibleSpendTotal: 30000000,
+    tierCode: 'DIAMOND', discountRate: 0.15, nextTier: null })
+  membershipApi.history = async () => history([award('BK-CHECKOUT')])
+  await act(async () => window.dispatchEvent(new window.Event('focus')))
+  assert.match(container.textContent, /Diamond · giảm 15%/)
+  assert.match(container.textContent, /3\.000/)
+  assert.match(container.textContent, /BK-CHECKOUT/)
+})
+
 test('pending API does not display an empty ledger or invent zero balances', async t => {
   const wait = deferred()
   const { container } = await mount(t, { summary: () => wait.promise, history: () => wait.promise })
@@ -90,6 +105,15 @@ test('pending API does not display an empty ledger or invent zero balances', asy
 test('empty ledger is shown only after successful API response', async t => {
   const { container } = await mount(t)
   assert.match(container.textContent, /Chưa có giao dịch tích điểm/)
+})
+
+test('linked notification address is masked and distinct from the login', async t => {
+  const { container } = await mount(t)
+  assert.match(container.textContent, /gu\*\*\*@example\.test/)
+  assert.match(container.textContent, /demo@test\.invalid/)
+  await act(async () => button(container, 'Đổi email nhận thông tin').click())
+  assert.ok(container.querySelector('input[name=currentPassword][type=password][required]'))
+  assert.ok(container.querySelector('input[name=notificationEmail][type=email][required]'))
 })
 
 test('summary and history errors have retry and do not masquerade as an empty history', async t => {

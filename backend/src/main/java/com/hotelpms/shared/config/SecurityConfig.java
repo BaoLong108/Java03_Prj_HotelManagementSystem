@@ -46,6 +46,11 @@ public class SecurityConfig {
                                 "/api/v1/admin/staff", "/api/v1/admin/payment-reconciliation/**",
                                 "/api/v1/admin/payment-reconciliation").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/staff/dashboard").hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers("/api/v1/staff/housekeeping/**", "/api/v1/staff/operations/**").hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers("/api/v1/bookings/{code}/folio/**", "/api/v1/bookings/{code}/review").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v1/admin/service-menu/**", "/api/v1/admin/reviews/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/folio/{code}/{id}/release").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/rooms/{id}/reviews", "/api/v1/reviews/{id}/photos/{index}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/availability", "/api/v1/payments/vnpay/status").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay/checkout", "/api/v1/payments/zero").hasRole("CUSTOMER")
@@ -77,10 +82,13 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/staff/check-in-requests", "/api/v1/staff/check-in-requests/**")
                             .hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/staff/quick-check-in/lookup", "/api/v1/staff/quick-check-in/confirm",
-                                "/api/v1/staff/stays/check-out")
+                                "/api/v1/staff/stays/check-out", "/api/v1/staff/stays/delay-report")
                             .hasAnyRole("STAFF", "ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/staff/stays")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/staff/stays", "/api/v1/staff/stays/overdue")
                             .hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/customers/me/notification-email").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/customers/me/notification-email").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/{code}/confirmation-email").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/{code}/timeline").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings/{code}/check-in-requests",
                                 "/api/v1/bookings/{code}/check-in-requests/{id}/cancel").hasRole("CUSTOMER")
@@ -92,7 +100,8 @@ public class SecurityConfig {
                             .hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/room-blocks").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/admin/room-blocks/{id}").hasAnyRole("STAFF", "ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/rooms/types", "/api/v1/admin/rooms/physical",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/rooms/usage-history",
+                                "/api/v1/admin/rooms/types", "/api/v1/admin/rooms/physical",
                                 "/api/v1/admin/rooms/physical/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/rooms/types", "/api/v1/admin/rooms/physical")
                             .hasRole("ADMIN")

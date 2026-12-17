@@ -153,6 +153,7 @@ function BookingHistory({ path }: { path: string }) {
         ['Giảm voucher', <PriceDisplay amount={selected.voucherDiscount} />],
         ['Tổng phải trả', <PriceDisplay amount={selected.payableAmount} />],
       ]} />}
+      {selected && <LinkButton to={`/admin/rooms/usage-history?scope=chain&booking=${encodeURIComponent(selected.bookingCode)}`}>Lịch sử sử dụng phòng</LinkButton>}
     </Dialog>
   </>
 }

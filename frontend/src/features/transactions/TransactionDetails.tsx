@@ -62,6 +62,7 @@ export function TransactionDetails({ id }: { id: number }) {
       <dl>
         <div><dt>Giá phòng gốc</dt><dd>{formatVnd(detail.baseAmount)}</dd></div>
         <div><dt>Ưu đãi hạng thành viên</dt><dd>{discount(detail.membershipDiscount)}</dd></div>
+        {!!detail.buffetAmount && <div><dt>Buffet sáng</dt><dd>{formatVnd(detail.buffetAmount)}</dd></div>}
         <div><dt>Giảm giá voucher</dt><dd>{discount(detail.voucherDiscount)}</dd></div>
         <div className="transaction-total"><dt>Tổng phải trả của lượt này</dt><dd>{formatVnd(detail.payableAmount)}</dd></div>
         <div><dt>Số tiền của giao dịch</dt><dd>{formatVnd(transaction.amount)} <small>{transaction.currency}</small></dd></div>

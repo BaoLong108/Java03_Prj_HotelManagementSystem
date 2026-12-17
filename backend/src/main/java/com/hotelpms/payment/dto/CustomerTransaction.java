@@ -18,7 +18,7 @@ public record CustomerTransaction(
     public record Detail(
             CustomerTransaction transaction, String providerTransactionId, BigDecimal baseAmount,
             BigDecimal membershipDiscount, BigDecimal voucherDiscount, BigDecimal payableAmount,
-            Instant gatewayVerifiedAt, Instant settledAt
+            Instant gatewayVerifiedAt, Instant settledAt, BigDecimal buffetAmount
     ) {}
 
     public record Page(List<CustomerTransaction> items, int page, int size, long totalElements, long totalPages) {}

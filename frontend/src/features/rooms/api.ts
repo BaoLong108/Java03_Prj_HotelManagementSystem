@@ -2,6 +2,7 @@ import { apiRequest } from '../../shared/api/client'
 
 export type RoomImage = { id: number; url: string; cover: boolean; sortOrder: number; width: number; height: number }
 export type RoomTypeResponse = {
+  hotelCode?: string
   id: number
   code: string
   name: string
@@ -16,8 +17,8 @@ export type RoomTypeResponse = {
 }
 
 export const roomApi = {
-  list: (signal?: AbortSignal) =>
-    apiRequest<RoomTypeResponse[]>('/api/v1/rooms', { auth: false, signal }),
+  list: (signal?: AbortSignal, hotel?: string) =>
+    apiRequest<RoomTypeResponse[]>('/api/v1/rooms' + (hotel ? `?hotelCode=${encodeURIComponent(hotel)}` : ''), { auth: false, signal }),
   get: (id: number, signal?: AbortSignal) =>
     apiRequest<RoomTypeResponse>(`/api/v1/rooms/${id}`, { auth: false, signal }),
 }

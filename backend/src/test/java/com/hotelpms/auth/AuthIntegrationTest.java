@@ -107,7 +107,8 @@ class AuthIntegrationTest {
     void postgresMigrationAndApplicationHealthAreReady() throws Exception {
         assertThat(jdbc.queryForList("SELECT table_name FROM information_schema.tables "
                 + "WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'", String.class))
-                .hasSize(25).contains("booking_check_ins", "bookings", "payment_attempts", "room_types", "customer_profiles",
+                .hasSize(32).contains("hotels", "housekeeping_tasks", "service_menu", "stay_orders", "folio_payments", "stay_reviews",
+                        "review_photos", "booking_check_ins", "bookings", "payment_attempts", "room_types", "customer_profiles",
                         "support_conversations", "support_messages", "hotel_faqs", "support_rate_windows");
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success AND version IN ('1','10','12','13','14')", String.class))
                 .containsExactlyInAnyOrder("1", "10", "12", "13", "14");
@@ -351,6 +352,31 @@ class AuthIntegrationTest {
     private HttpResponse<String> register(String email) throws Exception {
         return post("/api/v1/auth/register", registration(email, PASSWORD));
     }
+    @Test
+    void customerLinksAnEmailWithoutChangingLoginOrExposingTheAddress() throws Exception {
+        var login = email();
+        String token = tree(register(login)).path("accessToken").asText();
+        String path = "/api/v1/customers/me/notification-email";
+        assertThat(get(path,null).statusCode()).isEqualTo(401);
+        assertThat(tree(get(path,token)).path("useLoginEmail").asBoolean()).isTrue();
+        assertThat(updateEmail(path,token,"invalid",PASSWORD).statusCode()).isEqualTo(400);
+        assertThat(updateEmail(path,token,"guest@example.test","incorrect").statusCode()).isEqualTo(400);
+        assertThat(tree(get(path,token)).path("useLoginEmail").asBoolean()).isTrue();
+        var result = updateEmail(path,token,"guest@example.test",PASSWORD);
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(result.body()).contains("gu***@example.test").doesNotContain("guest@example.test");
+        assertThat(tree(get(path,token)).path("useLoginEmail").asBoolean()).isFalse();
+        assertThat(tree(get("/api/v1/auth/me",token)).path("email").asText()).isEqualTo(login);
+        assertThat(tree(updateEmail(path,token,login,PASSWORD)).path("useLoginEmail").asBoolean()).isTrue();
+    }
+
+    private HttpResponse<String> updateEmail(String path,String token,String email,String password) throws Exception {
+        String body = json.writeValueAsString(Map.of("email",email,"password",password));
+        return HTTP.send(HttpRequest.newBuilder(uri(path)).header("Authorization","Bearer " + token)
+                .header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
     private URI uri(String path) { return URI.create("http://localhost:" + port + path); }
     private HttpRequest postRequest(String path, String body) {
         return HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(30))

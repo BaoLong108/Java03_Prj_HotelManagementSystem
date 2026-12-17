@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import com.hotelpms.room.entity.Hotel;
 import java.math.BigDecimal;
 
 /**
@@ -30,9 +31,10 @@ public record RoomTypeRequest(
         @DecimalMin(value = "0.0", message = "Giá mỗi đêm không được âm")
         @jakarta.validation.constraints.Digits(integer = 13, fraction = 2)
         BigDecimal basePricePerNight,
-        @Size(max = 20) java.util.List<@NotBlank @Size(max = 80) String> amenities
+        @Size(max = 20) java.util.List<@NotBlank @Size(max = 80) String> amenities,
+        Hotel hotelCode
 ) {
     public RoomTypeRequest(String code, String name, String description, Short maxOccupancy, BigDecimal price) {
-        this(code, name, description, maxOccupancy, price, null);
+        this(code, name, description, maxOccupancy, price, null, null);
     }
 }

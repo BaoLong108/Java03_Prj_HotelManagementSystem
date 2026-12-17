@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, errorMessage } from '../../../shared/api/client'
 import { Alert, Button, Card, Dialog, LoadingState } from '../../../shared/ui'
+import { useHotelCode } from '../../rooms/hotelView'
 import { BlockHistory } from './BlockHistory'
 import { getRealRoomCalendar } from '../calendar/roomCalendarApi'
 import type { CalendarRoom } from '../calendar/roomCalendarTypes'
@@ -12,13 +13,14 @@ import type { RoomBlock } from './blockApi'
 import '../shared/operations.css'
 
 export function RoomOperations() {
+  const hotelCode = useHotelCode()
   const [reload, setReload] = useState(0), [selected, setSelected] = useState<number | null>(null)
   const [state, setState] = useState<{ rooms?: CalendarRoom[]; blocks?: Record<number, RoomBlock[]>; failures?: number[]; error?: string }>({})
   const navigate = useNavigate()
   const [historyRoom, setHistoryRoom] = useState<number | null>(null)
   useEffect(() => {
     const controller = new AbortController(); setState({})
-    getRealRoomCalendar(calendarRange(hotelDate()), controller.signal).then(async calendar => {
+    getRealRoomCalendar({ ...calendarRange(hotelDate()), hotelCode }, controller.signal).then(async calendar => {
       const failures: number[] = []
       const entries = await Promise.all(calendar.rooms.map(async room => {
         try { return [room.physicalRoomId, await listBlocks(room.physicalRoomId, controller.signal)] as const }
@@ -27,7 +29,7 @@ export function RoomOperations() {
       if (!controller.signal.aborted) setState({ rooms: calendar.rooms, blocks: Object.fromEntries(entries), failures })
     }).catch(e => { if (controller.signal.aborted) return; if (e instanceof ApiError && e.status === 403) navigate('/403', { replace: true }); else setState({ error: errorMessage(e) }) })
     return () => controller.abort()
-  }, [reload, navigate])
+  }, [reload, navigate, hotelCode])
   const refresh = () => setReload(n => n + 1)
   return <section className="operations"><Button variant="secondary" onClick={refresh}>Tải lại phòng</Button>
     {!state.rooms && !state.error && <LoadingState />}{state.error && <Alert>{state.error}</Alert>}

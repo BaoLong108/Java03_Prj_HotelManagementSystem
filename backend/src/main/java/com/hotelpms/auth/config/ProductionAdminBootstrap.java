@@ -48,8 +48,9 @@ public class ProductionAdminBootstrap implements ApplicationRunner {
     public void run(ApplicationArguments arguments) {
         jdbc.update("""
                 UPDATE app_users SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP
-                WHERE is_active AND lower(email) IN (?, ?, ?)
-                """, DemoAccountEmails.DEVELOPMENT.toArray());
+                WHERE is_active AND lower(email) IN (%s)
+                """.formatted(String.join(",", java.util.Collections.nCopies(DemoAccountEmails.DEVELOPMENT.size(), "?"))),
+                DemoAccountEmails.DEVELOPMENT.toArray());
         if (!enabled) return;
         if (DemoAccountEmails.RESERVED.contains(email) || email.length() > 255 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+") || name.isEmpty() || name.length() > 150
                 || password.length() < 16 || !new PasswordValidator().isValid(password, null)) {

@@ -1,0 +1,14 @@
+.desk-reminder {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .65rem 1rem; margin: 0 auto 1rem; padding: .95rem 1.1rem;
+  color: #772d22; background: #fff1e8; border: 1px solid #efcebf;
+  border-left: 4px solid #b54b32; border-radius: .75rem; font-size: .92rem;
+}
+.desk-reminder span { display: block; margin-top: .2rem; font-size: .84rem; }
+.desk-reminder a, .desk-reminder button {
+  border: 0; border-radius: .55rem; background: #903724; color: white; font: inherit;
+  font-weight: 600; min-height: 42px; padding: .65rem 1rem; text-decoration: none;
+}
+@media (max-width: 600px) {
+  .desk-reminder a, .desk-reminder button { width: 100%; text-align: center; }
+}

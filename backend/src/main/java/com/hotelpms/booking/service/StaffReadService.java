@@ -1,4 +1,8 @@
 package com.hotelpms.booking.service;
+
+import com.hotelpms.room.entity.Hotel;
+
+import com.hotelpms.auth.security.StaffHotel;
 import com.hotelpms.booking.dto.FloorOverview;
 import com.hotelpms.booking.entity.BookingStatus;
 import com.hotelpms.shared.api.ApiException;
@@ -15,7 +19,7 @@ public class StaffReadService {
  private final JdbcTemplate jdbc;
  public StaffReadService(JdbcTemplate jdbc){this.jdbc=jdbc;}
 
- public FloorOverview floorOverview(Instant asOf) {
+ public FloorOverview floorOverview(Instant asOf, Hotel hotelCode) {
   var byFloor = new LinkedHashMap<Integer, List<FloorOverview.Room>>();
   jdbc.query("""
       SELECT r.id, r.room_number, r.floor_number, r.room_type_id, t.name, r.updated_at,
@@ -37,6 +41,7 @@ public class StaffReadService {
             AND (status = 'CONFIRMED' OR (status = 'PENDING_PAYMENT' AND hold_expires_at > point.at))
           ORDER BY CASE WHEN status = 'CONFIRMED' THEN 0 ELSE 1 END, id DESC LIMIT 1
       ) b ON true
+      WHERE t.hotel_code=COALESCE(?,t.hotel_code)
       ORDER BY r.floor_number NULLS LAST, r.room_number, r.id
       """, rs -> {
       Long blockId = rs.getObject("block_id", Long.class);
@@ -50,7 +55,7 @@ public class StaffReadService {
       var room = new FloorOverview.Room(rs.getLong("id"), rs.getString("room_number"), rs.getLong("room_type_id"),
               rs.getString("name"), state, block, assignment, rs.getTimestamp("updated_at").toInstant());
       byFloor.computeIfAbsent(rs.getObject("floor_number", Integer.class), floor -> new ArrayList<>()).add(room);
-  }, Timestamp.from(asOf));
+  }, Timestamp.from(asOf), StaffHotel.forListing(hotelCode));
   return new FloorOverview(asOf, byFloor.entrySet().stream()
           .map(entry -> new FloorOverview.Floor(entry.getKey(), List.copyOf(entry.getValue()))).toList());
  }
@@ -64,16 +69,17 @@ public class StaffReadService {
  }
  public record CalendarRoom(Long physicalRoomId,String roomNumber,Integer floorNumber,Long roomTypeId,
   String roomTypeName,boolean isActive,List<Map<String,Object>> entries) {}
- public Map<String,Object> calendar(Instant from,Instant to,Long roomTypeId){
+ public Map<String,Object> calendar(Instant from,Instant to,Long roomTypeId, Hotel hotelCode){
+  String hotel = StaffHotel.forListing(hotelCode);
   if(from==null||to==null||!from.isBefore(to)||Duration.between(from,to).compareTo(Duration.ofDays(31))>0
     ||(roomTypeId!=null&&roomTypeId<1))
    throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_PERIOD","Lịch phải có khoảng hợp lệ tối đa 31 ngày");
   var rooms=jdbc.query("""
    SELECT r.id,r.room_number,r.floor_number,r.room_type_id,t.name,r.is_active
    FROM physical_rooms r JOIN room_types t ON t.id=r.room_type_id
-   WHERE (?::bigint IS NULL OR t.id=?) ORDER BY t.id,r.id
+   WHERE t.hotel_code=COALESCE(?,t.hotel_code) AND (?::bigint IS NULL OR t.id=?) ORDER BY t.id,r.id
    """,(rs,n)->new CalendarRoom(rs.getLong("id"),rs.getString("room_number"),rs.getObject("floor_number",Integer.class),
-    rs.getLong("room_type_id"),rs.getString("name"),rs.getBoolean("is_active"),new ArrayList<>()),roomTypeId,roomTypeId);
+    rs.getLong("room_type_id"),rs.getString("name"),rs.getBoolean("is_active"),new ArrayList<>()),hotel,roomTypeId,roomTypeId);
   for(var room:rooms){
    room.entries().addAll(jdbc.query("""
     SELECT id,booking_code,status,start_at,end_at,hold_expires_at FROM bookings
@@ -93,8 +99,8 @@ public class StaffReadService {
      "endAt",rs.getTimestamp("end_at").toInstant(),"reason",rs.getString("reason")),
      room.physicalRoomId(),java.sql.Timestamp.from(to),java.sql.Timestamp.from(from)));
   }
-  var types=jdbc.query("SELECT id,name FROM room_types ORDER BY id",
-    (rs,n)->Map.<String,Object>of("id",rs.getLong("id"),"name",rs.getString("name")));
+  var types=jdbc.query("SELECT id,name FROM room_types WHERE hotel_code=COALESCE(?,hotel_code) ORDER BY id",
+    (rs,n)->Map.<String,Object>of("id",rs.getLong("id"),"name",rs.getString("name")), hotel);
   return Map.of("from",from,"to",to,"rooms",rooms,"roomTypes",types);
  }
  public Map<String,Object> search(String bookingCode,String phone){
@@ -106,12 +112,16 @@ public class StaffReadService {
   var items=jdbc.query("""
    SELECT b.*,t.name AS room_type_name,r.room_number,u.email,cp.phone_number
    FROM bookings b JOIN app_users u ON u.id=b.customer_id JOIN customer_profiles cp ON cp.user_id=u.id JOIN room_types t ON t.id=b.room_type_id
-   JOIN physical_rooms r ON r.id=b.physical_room_id WHERE
+   JOIN physical_rooms r ON r.id=b.physical_room_id WHERE t.hotel_code=COALESCE(?,t.hotel_code) AND
    """+filter+" ORDER BY b.created_at DESC,b.id DESC LIMIT 50",(rs,n)->{
     Map<String,Object> b=new LinkedHashMap<>();
     b.put("bookingId",rs.getLong("id"));b.put("bookingCode",rs.getString("booking_code"));b.put("status",rs.getString("status"));
     b.put("roomTypeName",rs.getString("room_type_name"));b.put("roomNumber",rs.getString("room_number"));
     b.put("guestCount",rs.getInt("guest_count"));b.put("startAt",rs.getTimestamp("start_at").toInstant());
+    if(rs.getInt("buffet_guests")>0) {
+     b.put("buffet",Map.of("guests",rs.getInt("buffet_guests"),"dates",
+       java.util.Arrays.stream((java.sql.Date[])rs.getArray("buffet_dates").getArray()).map(java.sql.Date::toLocalDate).toList()));
+    }
     b.put("endAt",rs.getTimestamp("end_at").toInstant());b.put("holdExpiresAt",rs.getTimestamp("hold_expires_at").toInstant());
     for(String field:List.of("base_amount","discount_rate","payable_amount"))
      b.put(switch(field){case "base_amount"->"baseAmount";case "discount_rate"->"discountRate";default->"payableAmount";},rs.getBigDecimal(field).toPlainString());
@@ -120,7 +130,7 @@ public class StaffReadService {
     b.put("customer",Map.of("phoneMasked","*******"+digits.substring(Math.max(0,digits.length()-3)),
      "emailMasked",email.substring(0,1)+"***"+email.substring(at)));
     return b;
-   },value);
+   },StaffHotel.current(),value);
   return Map.of("items",items);
  }
 }

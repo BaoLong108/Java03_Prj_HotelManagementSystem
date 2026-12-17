@@ -42,4 +42,4 @@ Flyway áp dụng các migration còn thiếu khi backend khởi động. Kiểm
 |---|---|
 | VNPay Sandbox | Bật `VNPAY_ENABLED` trên môi trường Sandbox, cấp `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` riêng. `VNPAY_RETURN_URL` phải về route HTTPS `/payment-return`. Đăng ký `VNPAY_IPN_URL` là URL HTTPS công khai của `/api/v1/payments/vnpay/ipn` với merchant. IPN được xác minh server-side. Code hiện chỉ hỗ trợ URL gateway Sandbox. |
 | AI Concierge | `AI_ENABLED=false` là mặc định. Khi bật, cấu hình `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY` và `AI_BASE_URL` cho backend. Kiểm riêng FAQ, chuyển sang Staff và WebSocket khi provider tắt. |
-| SMTP | Nếu gửi email xác nhận, bật `CONFIRMATION_MAIL_ENABLED`, cấu hình `CONFIRMATION_MAIL_FROM`, `SPRING_MAIL_HOST`, cổng, tài khoản, mật khẩu và TLS. Kiểm email và PDF đính kèm trong môi trường thử nghiệm. |
+| SMTP | Nếu gửi email xác nhận, bật `CONFIRMATION_MAIL_ENABLED`, cấu hình `CONFIRMATION_MAIL_FROM`, `SPRING_MAIL_HOST`, cổng, tài khoản, mật khẩu và TLS. Xem [hướng dẫn kiểm tra email, QR và PDF](booking-email.md). |

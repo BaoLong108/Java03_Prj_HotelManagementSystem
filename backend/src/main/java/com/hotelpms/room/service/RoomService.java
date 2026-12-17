@@ -71,7 +71,7 @@ public class RoomService {
                 req.name().strip(),
                 req.description(),
                 req.maxOccupancy(),
-                req.basePricePerNight()
+                req.basePricePerNight(), req.hotelCode()
         );
         rt.setAmenities(req.amenities());
         roomTypes.save(rt);

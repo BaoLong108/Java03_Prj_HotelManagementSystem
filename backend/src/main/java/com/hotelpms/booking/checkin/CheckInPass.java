@@ -10,20 +10,23 @@ import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 @Component
-final class CheckInPass {
+public final class CheckInPass {
     private static final Pattern FORMAT = Pattern.compile("SH1[.]([1-9][0-9]{0,18})[.][A-Za-z0-9_-]{43}");
     private final SecretKey key;
 
-    CheckInPass(SecretKey jwtSigningKey) {
+    CheckInPass(SecretKey jwtSigningKey, @Value("${app.check-in.signing-secret:}") String secret) {
         // Independent purpose-specific key. A pass is never an authentication token.
-        key = new SecretKeySpec(sign(jwtSigningKey, "smarthotel/check-in/v1"), "HmacSHA256");
+        if (!secret.isBlank() && secret.length() < 32) throw new IllegalArgumentException("Check-in secret too short");
+        var root = secret.isBlank() ? jwtSigningKey : new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        key = new SecretKeySpec(sign(root, "smarthotel/check-in/v1"), "HmacSHA256");
     }
 
-    String issue(Booking booking) {
+    public String issue(Booking booking) {
         String prefix = "SH1." + booking.getId() + ".";
         String payload = prefix + booking.getBookingCode() + "|" + booking.getConfirmedAt() + "|" + booking.getEndAt();
         return prefix + Base64.getUrlEncoder().withoutPadding().encodeToString(sign(key, payload));

@@ -88,7 +88,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       <form onSubmit={submit} key={mode} noValidate aria-busy={busy}>
         <fieldset disabled={busy || auth.status === 'loading'} className="form-fields">
           {isRegister && <Field label="Họ và tên" name="fullName" autoComplete="name" placeholder="Nguyễn Ngọc Bảo Long" required maxLength={150} error={errors.fullName} />}
-          <Field label="Email" name="email" type="email" autoComplete="username" placeholder="ban@example.com" required maxLength={255} error={errors.email} />
+          <Field label="Email" name="email" type="email" autoComplete="username" placeholder="ban@example.com" required maxLength={255} error={errors.email}
+            hint={isRegister ? 'Dùng để đăng nhập và nhận xác nhận đặt phòng, mã QR và thông tin thanh toán.' : undefined} />
           {isRegister && <Field label="Số điện thoại" name="phoneNumber" type="tel" autoComplete="tel" placeholder="090 123 4567" maxLength={30} error={errors.phoneNumber} />}
           <Field label="Mật khẩu" name="password" type={showPassword ? 'text' : 'password'}
             autoComplete={isRegister ? 'new-password' : 'current-password'} placeholder="Nhập mật khẩu của bạn" required

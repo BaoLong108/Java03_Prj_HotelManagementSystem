@@ -1,0 +1,46 @@
+.stay-search .destination-city { min-width: 0; display: grid; gap: 6px; }
+.stay-search .destination-city select {
+  width: 100%; min-width: 0; height: 38px; padding: 0 3px; line-height: normal; color: var(--ink);
+  background: white; border: 0; border-bottom: 1px solid #e9eae4; border-radius: 0;
+  text-transform: none; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.hotel-picker {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 22px; margin: 12px 0 20px; padding: 18px 22px;
+  background: #fff; border: 1px solid #e1e4dc; border-radius: 12px;
+}
+.hotel-options { display: grid; align-content: center; gap: 8px; }
+.hotel-heading { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.hotel-heading strong { font-size: 1.1rem; }
+.hotel-heading span, .hotel-option small { font-size: .8rem; color: #536660; }
+.hotel-option {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 13px;
+  padding: 12px 14px; text-align: left; background: white; border: 1px solid #dce1db;
+  border-radius: 9px; color: var(--ink); cursor: pointer; font-size: .94rem;
+}
+.hotel-option small { display: block; line-height: 1.55; margin-top: 3px; }
+.hotel-option[aria-pressed=true] { background: #f0f6f4; border-color: #29504c; }
+.hotel-option:hover { border-color: #29504c; }
+.hotel-radio { border: 1px solid #95a7a3; width: 16px; height: 16px; border-radius: 50%; }
+.hotel-option[aria-pressed=true] .hotel-radio { border: 5px solid #17393e; background: white; }
+.hotel-map { display: grid; grid-template-rows: 1fr auto; gap: 6px; }
+.hotel-map > a { justify-self: end; font-size: .78rem; text-decoration: underline; color: #285957; }
+.hotel-map-frame { min-height: 157px; position: relative; isolation: isolate; overflow: hidden; border-radius: 9px; background: #eef2ed; }
+.hotel-map-frame > div, .hotel-map-frame > p { position: absolute; inset: 0; }
+.hotel-map-frame > p { display: grid; place-content: center; background: #eef2ed; margin: 0; padding: 15px; font-size: .86rem; }
+.hotel-pin, .hotel-number {
+  border-radius: 50%; display: grid; place-items: center; background: #f5e7d1;
+  color: #65461a; font: 600 14px/1 system-ui; width: 32px; height: 32px;
+}
+.hotel-map-frame .hotel-pin { display: grid; border: 2px solid white; box-shadow: 0 3px 8px #18313d44; }
+.hotel-pin.active, .hotel-option[aria-pressed=true] .hotel-number { background: #17393e; color: white; }
+.stay-search--compact:has(.destination-city) { margin-bottom: 12px; }
+@media (max-width: 1199px) {
+  .stay-search .destination-city { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .hotel-picker { grid-template-columns: 1fr; gap: 12px; padding: 14px; }
+  .hotel-option { padding: 10px; gap: 9px; }
+  .hotel-map-frame { min-height: 170px; }
+  .stay-search .destination-city select { font-size: 16px; }
+}

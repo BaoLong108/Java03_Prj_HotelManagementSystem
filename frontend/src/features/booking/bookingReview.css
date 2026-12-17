@@ -77,11 +77,42 @@
 .booking-payment-result { max-width: 46rem; }
 .booking-payment-result h2 { margin-top: 1rem; }
 
+.breakfast-card { display: grid; gap: 1rem; scroll-margin-bottom: 5rem; }
+.breakfast-cover {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 10px;
+  display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap;
+  gap: .8rem; min-height: 11rem; padding: 1.25rem; color: #fff; background: #18363b;
+}
+.breakfast-cover img, .breakfast-cover::before {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1;
+}
+.breakfast-cover img { object-fit: cover; object-position: center 48%; z-index: -2; }
+.breakfast-cover::before {
+  content: ''; background: linear-gradient(0deg, #091c21e6, transparent 78%), linear-gradient(90deg, #0a212544, transparent 70%);
+}
+.breakfast-cover h2 { font: 400 1.75rem/1.2 var(--serif); color: white; }
+.breakfast-cover p { margin: .35rem 0 0; color: #fff4dc; font-size: .9rem; font-weight: 600; }
+.breakfast-cover .button { min-height: 44px; padding: .7rem 1rem; }
+.breakfast-count, .breakfast-total { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .6rem; }
+.breakfast-count select { width: auto; min-width: 7rem; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: 8px; background: white; color: var(--ink); }
+.breakfast-card fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.breakfast-card legend { padding: 0; margin-bottom: .4rem; }
+.breakfast-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .55rem; margin-top: .75rem; }
+.breakfast-days label { display: flex; align-items: center; gap: .55rem; padding: .7rem; border: 1px solid var(--border); border-radius: 9px; font-size: .8rem; cursor: pointer; }
+.breakfast-days label:has(:checked) { color: var(--primary); border-color: var(--primary); background: #eff5f1; }
+.breakfast-days input { width: 17px; height: 17px; margin: 0; accent-color: var(--primary); }
+.breakfast-days strong { display: block; margin-top: .2rem; }
+.breakfast-total { padding-top: .85rem; border-top: 1px solid var(--border); }
+.breakfast-summary { flex-wrap: wrap; }
+.breakfast-summary small { display: block; margin-top: .25rem; line-height: 1.5; }
+.breakfast-summary dd { margin-left: auto; }
+
 @media (max-width: 900px) {
   .booking-review-grid { grid-template-columns: minmax(0, 1fr); }
   .booking-price-panel { position: static; }
 }
 @media (max-width: 540px) {
+  .breakfast-cover { flex-direction: column; align-items: stretch; justify-content: end; min-height: 14rem; padding: 1rem; }
   .booking-review-progress { gap: .35rem; }
   .booking-review-progress li { align-items: flex-start; flex-direction: column; padding: .65rem .25rem; font-size: .78rem; }
   .booking-step-number { flex: none; width: 1.65rem; height: 1.65rem; }

@@ -15,5 +15,5 @@ export type FloorRoom = {
 export type FloorOverview = { asOf: string; floors: { floorNumber: number | null; rooms: FloorRoom[] }[] }
 
 export const floorApi = {
-  overview: (signal?: AbortSignal) => apiRequest<FloorOverview>('/api/v1/staff/floor-overview', { signal }),
+  overview: (signal?: AbortSignal, hotelCode?: string) => apiRequest<FloorOverview>('/api/v1/staff/floor-overview' + (hotelCode ? '?hotelCode=' + hotelCode : ''), { signal }),
 }

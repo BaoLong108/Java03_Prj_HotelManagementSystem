@@ -2,7 +2,7 @@ import { apiRequest } from '../../shared/api/client'
 import type { RoomTypeResponse } from './api'
 
 export type PhysicalRoom = { id: number; roomTypeId: number; roomTypeName: string; roomTypeCode: string; roomNumber: string; floorNumber: number | null; active: boolean }
-type NewRoomType = Pick<RoomTypeResponse, 'code' | 'name' | 'description' | 'maxOccupancy' | 'basePricePerNight' | 'amenities'>
+type NewRoomType = Pick<RoomTypeResponse, 'code' | 'name' | 'description' | 'maxOccupancy' | 'basePricePerNight' | 'amenities' | 'hotelCode'>
 export const adminRoomApi = {
   gallery: (typeId: number, gallery: { items: { imageId?: number; uploadIndex?: number }[]; coverIndex: number; expectedRevision: string }, files: File[]) => {
     const body = new FormData()

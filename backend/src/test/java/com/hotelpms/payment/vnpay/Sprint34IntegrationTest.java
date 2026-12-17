@@ -94,6 +94,7 @@ class Sprint34IntegrationTest {
                     "s34-" + id + "@test.invalid", "unused", "Sprint QA");
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?", id,
                     id == ADMIN ? "ADMIN" : id == STAFF ? "STAFF" : "CUSTOMER");
+            if (id == STAFF) jdbc.update("UPDATE app_users SET staff_hotel_code='SH' WHERE id=?", STAFF);
         }
         jdbc.update("INSERT INTO customer_profiles(user_id) VALUES (?)", CUSTOMER);
         jdbc.update("INSERT INTO room_types(id,code,name,max_occupancy,base_price_per_night) VALUES (89001,'S34_QA','QA =room',2,800000)");
@@ -185,6 +186,72 @@ class Sprint34IntegrationTest {
         ipn(fields, "00");
         assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id=89001", String.class)).isEqualTo("PENDING_PAYMENT");
         assertThat(jdbc.queryForObject("SELECT status FROM payment_attempts WHERE booking_id=89001", String.class)).isEqualTo("FAILED");
+    }
+
+    @Test
+    void mailUsesLinkedAddressAtPaymentAndTheSameQrAsTheCustomer() throws Exception {
+        assertThat(mailDelivery.sendNext()).isFalse();
+        jdbc.update("UPDATE customer_profiles SET notification_email='guest@example.test' WHERE user_id=?", CUSTOMER);
+        jdbc.update("UPDATE app_users SET full_name='<b>QA</b>' WHERE id=?", CUSTOMER);
+        mvc.perform(post("/api/v1/payments/demo").header("Authorization", auth(CUSTOMER)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("bookingCode", CODE, "idempotencyKey", "mail-content"))))
+                .andExpect(status().isOk());
+        jdbc.update("UPDATE customer_profiles SET notification_email='next@example.test' WHERE user_id=?", CUSTOMER);
+        assertThat(mailDelivery.sendNext()).isTrue();
+        assertThat(mailDelivery.sendNext()).isFalse();
+        var capture = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(capture.capture());
+        var message = capture.getValue();
+        assertThat(message.getAllRecipients()).hasSize(1);
+        assertThat(message.getAllRecipients()[0].toString()).isEqualTo("guest@example.test");
+        assertThat(message.getSubject()).contains(CODE);
+        message.saveChanges();
+        var parts = new ArrayList<jakarta.mail.Part>();
+        collect(message, parts);
+        var html = parts.stream().filter(p -> mime(p, "text/html")).findFirst().orElseThrow().getContent().toString();
+        assertThat(html).contains("cid:arrival-qr", "2.250.000 VND", "DEMO", "&lt;b&gt;QA&lt;/b&gt;", "QA =room")
+                .doesNotContain("SH1.", "<b>QA</b>");
+        var png = parts.stream().filter(p -> mime(p, "image/png")).findFirst().orElseThrow();
+        var image = javax.imageio.ImageIO.read(png.getInputStream());
+        int w = image.getWidth(), h = image.getHeight();
+        var pixels = new com.google.zxing.RGBLuminanceSource(w, h, image.getRGB(0,0,w,h,null,0,w));
+        String pass = new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(
+                new com.google.zxing.common.HybridBinarizer(pixels))).getText();
+        mvc.perform(post("/api/v1/staff/quick-check-in/lookup").header("Authorization", auth(STAFF))
+                .contentType("application/json").content(json.writeValueAsString(Map.of("qrToken", pass))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.bookingCode").value(CODE));
+        var pdf = parts.stream().filter(p -> mime(p, "application/pdf")).findFirst().orElseThrow();
+        try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf.getInputStream().readAllBytes())) {
+            assertThat(doc.getPage(0).getResources().getXObjectNames()).isNotEmpty();
+        }
+    }
+
+    private static boolean mime(jakarta.mail.Part part, String type) {
+        try { return part.isMimeType(type); } catch (jakarta.mail.MessagingException error) { throw new AssertionError(error); }
+    }
+
+    private static void collect(jakarta.mail.Part part, List<jakarta.mail.Part> parts) throws Exception {
+        if (part.getContent() instanceof jakarta.mail.Multipart multi) {
+            for (int i=0; i<multi.getCount(); i++) collect(multi.getBodyPart(i), parts);
+        } else parts.add(part);
+    }
+
+    @Test
+    void oldUnaddressedConfirmationsRequireOneExplicitOwnerRequest() throws Exception {
+        mvc.perform(post("/api/v1/payments/demo").header("Authorization", auth(CUSTOMER)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("bookingCode", CODE, "idempotencyKey", "mail-old"))))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT recipient_email FROM booking_confirmation_mail WHERE booking_id=89001",
+                String.class)).isEqualTo("s34-89001@test.invalid");
+        jdbc.update("UPDATE booking_confirmation_mail SET recipient_email=NULL WHERE booking_id=89001");
+        assertThat(mailDelivery.sendNext()).isFalse();
+        String url = "/api/v1/bookings/" + CODE + "/confirmation-email";
+        mvc.perform(post(url).header("Authorization",auth(STAFF))).andExpect(status().isForbidden());
+        mvc.perform(post(url).header("Authorization",auth(OTHER))).andExpect(status().isConflict());
+        mvc.perform(post(url).header("Authorization",auth(CUSTOMER))).andExpect(status().isAccepted());
+        mvc.perform(post(url).header("Authorization",auth(CUSTOMER))).andExpect(status().isConflict());
+        assertThat(mailDelivery.sendNext()).isTrue();
+        assertThat(mailDelivery.sendNext()).isFalse();
     }
 
     @Test

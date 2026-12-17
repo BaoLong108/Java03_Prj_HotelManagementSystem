@@ -9,6 +9,7 @@ import com.hotelpms.payment.entity.PaymentAttempt;
 import com.hotelpms.payment.entity.PaymentProvider;
 import com.hotelpms.payment.entity.PaymentStatus;
 import com.hotelpms.payment.repository.PaymentAttemptRepository;
+import com.hotelpms.payment.mail.ConfirmationMailQueue;
 import com.hotelpms.room.dto.RoomImageResponse;
 import com.hotelpms.room.repository.RoomTypeRepository;
 import com.hotelpms.room.service.RoomImageService;
@@ -31,9 +32,12 @@ class BookingTimelineService {
     private final CheckInRequestRepository requests;
     private final CheckInPolicy policy;
     private final QuickCheckInService quick;
+    private final ConfirmationMailQueue mail;
 
     BookingTimelineService(BookingRepository bookings, PaymentAttemptRepository payments, RoomTypeRepository types,
-            RoomImageService images, CheckInRequestRepository requests, CheckInPolicy policy, QuickCheckInService quick) {
+            RoomImageService images, CheckInRequestRepository requests, CheckInPolicy policy, QuickCheckInService quick,
+            ConfirmationMailQueue mail) {
+        this.mail = mail;
         this.bookings = bookings;
         this.payments = payments;
         this.types = types;
@@ -56,7 +60,8 @@ class BookingTimelineService {
     }
     record Room(String name, String coverImageUrl) {}
     record Timeline(BookingResponse booking, Room room, long nights, Payment payment, boolean confirmationPdfAvailable,
-                    CheckInPolicy.Eligibility eligibility, QuickCheckInService.Pass checkIn, List<CheckInRequest.CustomerView> requests, List<Milestone> milestones) {}
+                    CheckInPolicy.Eligibility eligibility, QuickCheckInService.Pass checkIn, List<CheckInRequest.CustomerView> requests,
+                    List<Milestone> milestones, ConfirmationMailQueue.State confirmationEmail) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Timeline get(String code, long customerId) {
@@ -98,7 +103,7 @@ class BookingTimelineService {
         return new Timeline(BookingResponse.from(booking), new Room(type.getName(), cover), nights, payment, success.isPresent(),
                 policy.evaluate(booking, success.isPresent(), active, pass.checkedInAt() != null, now), pass,
                 history.stream().map(CheckInRequest::forCustomer).toList(),
-                List.copyOf(milestones));
+                List.copyOf(milestones), pass.qrToken() == null ? null : mail.status(bookingId));
     }
 
     private static void add(List<Milestone> milestones, Stage stage, Instant at) {

@@ -73,6 +73,21 @@ public class BookingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PERIOD", "Kỳ nghỉ phải tối thiểu là 1 đêm");
         }
 
+        var buffet = request.buffet();
+        if (buffet != null) {
+            if (buffet.guests() < 1 || buffet.guests() > request.guestCount()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BUFFET_GUESTS",
+                        "Số người dùng buffet phải từ 1 đến số khách đặt phòng.");
+            }
+            var dates = buffet.dates();
+            if (dates == null || dates.isEmpty() || dates.size() > nights
+                    || dates.stream().anyMatch(d -> d == null || !d.isAfter(checkInDate) || d.isAfter(checkOutDate))
+                    || dates.stream().distinct().count() != dates.size()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BUFFET_DATES",
+                        "Chọn các buổi sáng khác nhau từ ngày sau khi nhận phòng đến ngày trả phòng.");
+            }
+        }
+
         // 3. Verify room type exists and active
         var roomType = roomAllocationService.getRoomTypeInfo(request.roomTypeId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ROOM_TYPE_NOT_FOUND", "Loại phòng không tồn tại"));
@@ -133,6 +148,9 @@ public class BookingService {
         booking.captureNightlyRates(quote.basePricePerNight(), quote.nightlyRates().stream()
                 .map(NightlyPrice::nightlyRate).toList());
 
+        if (buffet != null) {
+            booking.captureBuffet(buffet.guests(), buffet.dates(), quote.buffetUnitPrice());
+        }
         Booking saved = bookingRepository.save(booking);
         return BookingResponse.from(saved);
     }
@@ -142,6 +160,7 @@ public class BookingService {
         Booking booking = bookingRepository.findByBookingCode(bookingCode)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt phòng"));
 
+        if (isStaffOrAdmin) bookingRepository.requireHotelAccess(booking);
         if (!isStaffOrAdmin && !booking.getCustomerId().equals(callerUserId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền xem đơn đặt phòng này");
         }
@@ -162,6 +181,7 @@ public class BookingService {
         Booking booking = bookingRepository.findByBookingCodeForUpdate(bookingCode)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt phòng"));
 
+        if (isStaffOrAdmin) bookingRepository.requireHotelAccess(booking);
         if (!isStaffOrAdmin && !booking.getCustomerId().equals(callerUserId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền thao tác trên đơn đặt phòng này");
         }
@@ -224,6 +244,7 @@ public class BookingService {
         Booking booking = bookingRepository.findByBookingCodeForUpdate(bookingCode)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt phòng"));
 
+        bookingRepository.requireHotelAccess(booking);
         if (booking.getStatus() == BookingStatus.COMPLETED) {
             return BookingResponse.from(booking);
         }

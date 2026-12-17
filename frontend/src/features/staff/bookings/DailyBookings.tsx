@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, DataTable, LoadingState, Tabs } from '../../../shared/ui'
 import { ApiError, errorMessage } from '../../../shared/api/client'
+import { useHotelCode } from '../../rooms/hotelView'
 import { getRealRoomCalendar } from '../calendar/roomCalendarApi'
 import { addHotelDays, calendarRange, formatHotelTime, hotelDate } from '../shared/staffTime'
 import { bookingStatuses, statusLabels } from '../shared/bookingStatus'
@@ -19,6 +20,7 @@ export function StaffBookings() {
   </div>
 }
 function DailyBookings() {
+  const hotelCode = useHotelCode()
   const [params, setParams] = useSearchParams(), navigate = useNavigate()
   const filters = dailyFilters(params)
   const [reload, setReload] = useState(0)
@@ -28,15 +30,15 @@ function DailyBookings() {
   const current = state.key === key ? state : { key }
   useEffect(() => {
     const controller = new AbortController()
-    getRealRoomCalendar(calendarRange(hotelDate()), controller.signal).then(data => { if (!controller.signal.aborted) setTypes(data.roomTypes ?? []) }).catch(e => { if (!controller.signal.aborted) setTypesError(errorMessage(e)) })
+    getRealRoomCalendar({ ...calendarRange(hotelDate()), hotelCode }, controller.signal).then(data => { if (!controller.signal.aborted) setTypes(data.roomTypes ?? []) }).catch(e => { if (!controller.signal.aborted) setTypesError(errorMessage(e)) })
     return () => controller.abort()
-  }, [])
+  }, [hotelCode])
   const { date, roomTypeId, status } = filters
   useEffect(() => {
     const controller = new AbortController()
-    getDaily({ date, roomTypeId, status }, controller.signal).then(data => { if (!controller.signal.aborted) setState({ key, ...data }) }).catch(e => { if (controller.signal.aborted) return; if (e instanceof ApiError && e.status === 403) navigate('/403', { replace: true }); else setState({ key, error: errorMessage(e) }) })
+    getDaily({ date, roomTypeId, status }, controller.signal, hotelCode).then(data => { if (!controller.signal.aborted) setState({ key, ...data }) }).catch(e => { if (controller.signal.aborted) return; if (e instanceof ApiError && e.status === 403) navigate('/403', { replace: true }); else setState({ key, error: errorMessage(e) }) })
     return () => controller.abort()
-  }, [date, roomTypeId, status, key, navigate])
+  }, [date, roomTypeId, status, key, navigate, hotelCode])
   function update(change: Partial<typeof filters>) {
     const next = { ...filters, ...change }
     try { const query = dailyQuery(next); query.set('tab', 'daily'); setParams(query) }

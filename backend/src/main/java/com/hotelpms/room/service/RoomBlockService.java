@@ -1,5 +1,7 @@
 package com.hotelpms.room.service;
 
+import com.hotelpms.auth.security.StaffHotel;
+
 import com.hotelpms.room.dto.RoomBlockRequest;
 import com.hotelpms.room.dto.RoomBlockResponse;
 import com.hotelpms.room.entity.PhysicalRoom;
@@ -52,7 +54,10 @@ public class RoomBlockService {
     @Transactional(readOnly = true)
     public RoomBlockResponse getBlock(Long blockId) {
         return blocks.findByIdWithRoom(blockId)
-                .map(RoomBlockResponse::from)
+                .map(block -> {
+                    requireHotel(block.getPhysicalRoom().getId());
+                    return RoomBlockResponse.from(block);
+                })
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND, "BLOCK_NOT_FOUND", "Block khong ton tai"));
     }
@@ -66,6 +71,7 @@ public class RoomBlockService {
                     "Thoi gian ket thuc phai sau thoi gian bat dau");
         }
 
+        requireHotel(req.physicalRoomId());
         allocator.lockPhysicalRoom(req.physicalRoomId());
         if (bookings.hasActiveBookingOverlap(req.physicalRoomId(), req.startAt(), req.endAt(), Instant.now()))
             throw new ApiException(HttpStatus.CONFLICT, "BOOKING_OVERLAP", "Phòng đã có booking hoặc hold còn hạn");
@@ -94,6 +100,7 @@ public class RoomBlockService {
     public RoomBlockResponse releaseBlock(Long blockId, Long staffId) {
         var ids = jdbc.queryForList("SELECT physical_room_id FROM room_blocks WHERE id=?", Long.class, blockId);
         if (ids.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "BLOCK_NOT_FOUND", "Không tìm thấy block");
+        requireHotel(ids.getFirst());
         allocator.lockPhysicalRoom(ids.getFirst());
         RoomBlock block = blocks.findByIdWithRoom(blockId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
@@ -126,7 +133,16 @@ public class RoomBlockService {
         }
     }
 
+    private void requireHotel(Long roomId) {
+        String hotel = StaffHotel.current();
+        if (hotel != null && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM physical_rooms r JOIN room_types t ON t.id=r.room_type_id
+                    WHERE r.id=? AND t.hotel_code<>?)
+                """, Boolean.class, roomId, hotel))) throw StaffHotel.denied();
+    }
+
     private void requireRoom(Long roomId) {
+        requireHotel(roomId);
         if (!rooms.existsById(roomId)) {
             throw new ApiException(HttpStatus.NOT_FOUND,
                     "PHYSICAL_ROOM_NOT_FOUND", "Phong khong ton tai");

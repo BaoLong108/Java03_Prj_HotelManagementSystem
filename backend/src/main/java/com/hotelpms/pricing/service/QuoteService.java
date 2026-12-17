@@ -46,6 +46,7 @@ public class QuoteService {
     static final int MONEY_SCALE = 2;
     static final int RATE_SCALE = 4;
     private static final int MAX_BREAKDOWN_NIGHTS = 366;
+    private static final BigDecimal BUFFET_UNIT_PRICE = new BigDecimal("200000.00");
     static final RoundingMode MONEY_ROUNDING = RoundingMode.HALF_UP;
 
     static final BigDecimal RATE_STANDARD = new BigDecimal("0.0000");
@@ -114,7 +115,8 @@ public class QuoteService {
                     return NightlyPrice.of(date, money(rate), basePricePerNight);
                 }).toList(),
                 nights > MAX_BREAKDOWN_NIGHTS,
-                version(roomType.id(), firstNight, checkout, basePricePerNight, discountRate, stay));
+                version(roomType.id(), firstNight, checkout, basePricePerNight, discountRate, stay),
+                BUFFET_UNIT_PRICE);
     }
 
     // A change token, not authority to charge a client-supplied amount. Include all effective
@@ -122,7 +124,8 @@ public class QuoteService {
     private static String version(long roomTypeId, LocalDate from, LocalDate checkout, BigDecimal base,
                                   BigDecimal discountRate, NightlyPricing.Stay stay) {
         StringBuilder prices = new StringBuilder().append(roomTypeId).append('|').append(from).append('|')
-                .append(checkout).append('|').append(base).append('|').append(discountRate);
+                .append(checkout).append('|').append(base).append('|').append(discountRate)
+                .append('|').append(BUFFET_UNIT_PRICE);
         stay.adjustments().forEach((date, rate) -> prices.append('|').append(date).append('=').append(money(rate)));
         try {
             var digest = MessageDigest.getInstance("SHA-256");

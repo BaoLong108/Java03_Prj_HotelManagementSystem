@@ -32,14 +32,19 @@ public class RoomController {
     public java.util.List<com.hotelpms.room.service.RoomAvailabilityService.AvailableRoomType> availability(
             @org.springframework.web.bind.annotation.RequestParam java.time.Instant startAt,
             @org.springframework.web.bind.annotation.RequestParam java.time.Instant endAt,
-            @org.springframework.web.bind.annotation.RequestParam int guestCount) {
-        return availability.search(startAt, endAt, guestCount);
+            @RequestParam int guestCount, @RequestParam(required = false) String hotelCode) {
+        return availability.search(startAt, endAt, guestCount).stream()
+                .filter(t -> hotelCode == null || hotelCode.equals(t.hotelCode())).toList();
     }
 
     /** GET /api/v1/rooms -- danh sach loai phong dang hoat dong */
     @GetMapping
-    public List<RoomTypeResponse> list() {
-        return rooms.listActiveRoomTypes();
+    public List<RoomTypeResponse> list(@RequestParam(required = false) String hotelCode) {
+        return atHotel(rooms.listActiveRoomTypes(), hotelCode);
+    }
+
+    private List<RoomTypeResponse> atHotel(List<RoomTypeResponse> types, String code) {
+        return types.stream().filter(t -> code == null || code.equals(t.hotelCode().name())).toList();
     }
 
     /** GET /api/v1/rooms/{id} -- chi tiet mot loai phong */
@@ -64,7 +69,7 @@ public class RoomController {
     public List<RoomTypeResponse> available(
             @RequestParam Instant startAt,
             @RequestParam Instant endAt,
-            @RequestParam(defaultValue = "1") int guests) {
+            @RequestParam(defaultValue = "1") int guests, @RequestParam(required = false) String hotelCode) {
         if (!endAt.isAfter(startAt)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE_RANGE",
                     "endAt phai sau startAt");
@@ -73,6 +78,6 @@ public class RoomController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_GUEST_COUNT",
                     "So khach phai tu 1 den 10");
         }
-        return rooms.listAvailableRoomTypes(startAt, endAt, guests, Instant.now());
+        return atHotel(rooms.listAvailableRoomTypes(startAt, endAt, guests, Instant.now()), hotelCode);
     }
 }

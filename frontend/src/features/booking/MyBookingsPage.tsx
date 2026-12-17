@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { addDays, hotelToday, roomBookingPath } from '../rooms/search'
 import { bookingApi } from './api'
 import { bookingStatusLabels, bookingStatusTones, formatDate, formatVnd } from './types'
+import { hotelFor } from '../rooms/hotels'
 import type { BookingResponse, RoomType } from './types'
 
 export function MyBookingsPage() {
@@ -134,7 +135,7 @@ export function MyBookingsPage() {
                       <div className="small muted">{formatDate(b.createdAt)}</div>
                     </td>
                     <td>
-                      <span>{roomName}</span>
+                      <span>{roomName}{room?.hotelCode && ` · SmartHotel ${hotelFor(room.hotelCode).name}`}</span>
                     </td>
                     <td>
                       <div>
@@ -145,6 +146,7 @@ export function MyBookingsPage() {
                     <td>{b.guestCount} khách</td>
                     <td>
                       <strong>{formatVnd(b.payableAmount)}</strong>
+                      {b.buffet && <div className="small muted">Buffet sáng · {b.buffet.guests} người × {b.buffet.dates.length} buổi</div>}
                       {b.discountAmount > 0 && (
                         <div className="small" style={{ color: '#2e7d32' }}>
                           Ưu đãi hạng: −{formatVnd(b.discountAmount)}

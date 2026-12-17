@@ -54,6 +54,7 @@ export function parseRoomCalendar(raw: unknown, query: CalendarQuery): RoomCalen
 /** Compose existing dev endpoints without inferring availability or synthesizing bookings. */
 export async function getRealRoomCalendar(query: CalendarQuery, signal?: AbortSignal): Promise<RoomCalendar> {
   const params = new URLSearchParams({ from: query.from, to: query.to })
+  if (query.hotelCode) params.set('hotelCode', query.hotelCode)
   if (query.roomTypeId !== undefined) params.set('roomTypeId', String(query.roomTypeId))
   const raw = await apiRequest<unknown>(`/api/v1/staff/room-calendar?${params}`, { signal })
   return parseRoomCalendar(raw, query)

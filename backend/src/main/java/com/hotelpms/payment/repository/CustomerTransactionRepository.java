@@ -49,7 +49,7 @@ public class CustomerTransactionRepository {
             SELECT p.id, b.booking_code, b.room_type_id, t.name AS room_type_name, cover.id AS cover_id,
                    c.reference, p.provider, NULLIF(c.provider_transaction_id, '0') AS gateway_transaction_id,
                    p.requested_amount, p.created_at, p.succeeded_at, c.received_at, b.status AS booking_status,
-                   b.base_amount, b.discount_amount, b.payable_amount AS current_booking_payable,
+                   b.base_amount, b.discount_amount, b.buffet_amount, b.payable_amount AS current_booking_payable,
             """ + TRANSACTION_STATUS + " AS transaction_status " + SOURCE + """
             JOIN room_types t ON t.id = b.room_type_id
             LEFT JOIN room_type_images cover ON cover.room_type_id = t.id AND cover.is_cover AND t.is_active
@@ -109,7 +109,8 @@ public class CustomerTransactionRepository {
             var summary = summary(rs);
             return new Detail(summary, rs.getString("gateway_transaction_id"), rs.getBigDecimal("base_amount"),
                     rs.getBigDecimal("discount_amount"), voucherDiscount(rs), summary.amount(),
-                    instant(rs, "received_at"), summary.status() == Status.SUCCEEDED ? instant(rs, "succeeded_at") : null);
+                    instant(rs, "received_at"), summary.status() == Status.SUCCEEDED ? instant(rs, "succeeded_at") : null,
+                    rs.getBigDecimal("buffet_amount"));
         }).stream().findFirst();
     }
 
@@ -140,7 +141,7 @@ public class CustomerTransactionRepository {
     private static BigDecimal voucherDiscount(ResultSet rs) throws SQLException {
         // Booking base and membership discount are fixed. The attempt retains its payable even
         // when the voucher is later removed or replaced before a new attempt.
-        return rs.getBigDecimal("base_amount").subtract(rs.getBigDecimal("discount_amount"))
+        return rs.getBigDecimal("base_amount").subtract(rs.getBigDecimal("discount_amount")).add(rs.getBigDecimal("buffet_amount"))
                 .subtract(rs.getBigDecimal("requested_amount"));
     }
 

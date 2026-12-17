@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Alert, Badge, Button, Dialog, Field, LoadingState } from '../../shared/ui'
+import { Alert, Badge, Button, Dialog, Field, LinkButton, LoadingState } from '../../shared/ui'
 import { errorMessage } from '../../shared/api/client'
 import { adminRoomApi } from './adminApi'
 import type { PhysicalRoom } from './adminApi'
@@ -29,6 +29,7 @@ export function RoomInventoryItem({ room, onChange }: { room: PhysicalRoom; onCh
     <Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'Hoạt động' : 'Đã ẩn'}</Badge>
     <div className="button-row"><Button variant="ghost" onClick={() => open('edit')}>Sửa phòng {room.roomNumber}</Button>
       {room.active && <Button variant="ghost" onClick={() => open('hide')}>Ẩn phòng {room.roomNumber}</Button>}
+      <LinkButton variant="secondary" to={`/admin/rooms/usage-history?roomId=${room.id}`}>Lịch sử</LinkButton>
       <Button variant="secondary" onClick={() => open('blocks')}>Lịch chặn</Button></div>
     <Dialog open={action !== null} title={action === 'blocks' ? `Lịch chặn phòng ${room.roomNumber}` : action === 'hide' ? 'Ẩn phòng khỏi danh mục bán?' : 'Sửa thông tin phòng'}
       onClose={() => { if (!busy) setAction(null) }}>

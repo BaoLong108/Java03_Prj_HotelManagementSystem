@@ -177,11 +177,11 @@ test('Admin can create the first room type and continue directly to its gallery'
   setupAdmin({ types: async () => request ? [type()] : [], createType: async body => { request = body; return type() } })
   const view = await mount(t, AdminRoomsPage)
   await act(async () => button(view, 'Loại phòng').click())
-  for (const [name, value] of Object.entries({ code: 'DELUXE_DB', name: 'Deluxe từ DB', description: 'Mô tả', maxOccupancy: '2', price: '950000', amenities: 'Wi-Fi\nBan công' })) {
+  for (const [name, value] of Object.entries({ hotelCode: 'MK', code: 'DELUXE_DB', name: 'Deluxe từ DB', description: 'Mô tả', maxOccupancy: '2', price: '950000', amenities: 'Wi-Fi\nBan công' })) {
     view.querySelector(`[name="${name}"]`).value = value
   }
   await act(async () => button(view, 'Tạo hạng phòng').click())
-  assert.deepEqual(request, { code: 'DELUXE_DB', name: 'Deluxe từ DB', description: 'Mô tả', maxOccupancy: 2, basePricePerNight: 950000, amenities: ['Wi-Fi', 'Ban công'] })
+  assert.deepEqual(request, { hotelCode: 'MK', code: 'DELUXE_DB', name: 'Deluxe từ DB', description: 'Mô tả', maxOccupancy: 2, basePricePerNight: 950000, amenities: ['Wi-Fi', 'Ban công'] })
   assert.ok(label(view, 'Thêm ảnh vào bộ sưu tập'))
 })
 test('Admin can preview uploads and save an empty gallery by removing the final image', async (t) => {
@@ -267,6 +267,49 @@ test('guest search filters real amenities and sorts by the server total instead 
   assert.deepEqual(names(), ['Deluxe từ DB'])
   assert.match(view.querySelector('.portal-room-price').textContent, /3\.800\.000/)
 })
+test('landing plays a silent inline film without controls and keeps a poster on playback error', async t => {
+  const view = await mount(t, DashboardPage, '/')
+  const video = view.querySelector('.hotel-hero video')
+  assert.ok(video.autoplay && video.muted && video.loop && video.playsInline)
+  assert.equal(video.controls, false)
+  assert.equal(view.querySelector('.hotel-hero button'), null)
+  assert.ok(video.poster)
+  await act(async () => video.dispatchEvent(new dom.window.Event('error')))
+  assert.equal(view.querySelector('.hotel-hero video'), null)
+  assert.equal(view.querySelector('.hotel-hero img').src, video.poster)
+})
+test('landing resumes a paused loop at the start only when the tab is visible', async t => {
+  const view = await mount(t, DashboardPage, '/')
+  const video = view.querySelector('.hotel-hero video')
+  let plays = 0
+  video.play = async () => { plays++ }
+  video.pause = () => {}
+  Object.defineProperty(document, 'hidden', { configurable: true, writable: true, value: true })
+  t.after(() => { delete document.hidden })
+  const seek = time => {
+    video.currentTime = time
+    video.dispatchEvent(new dom.window.Event('seeked'))
+  }
+  seek(0)
+  document.hidden = false
+  seek(10)
+  assert.equal(plays, 0)
+  seek(0.01)
+  assert.equal(plays, 1)
+  seek(0.39)
+  assert.equal(plays, 2)
+})
+test('landing keeps a still cover when reduced motion is enabled', async t => {
+  const original = globalThis.matchMedia
+  t.after(() => {
+    if (original) globalThis.matchMedia = original
+    else delete globalThis.matchMedia
+  })
+  globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+  const view = await mount(t, DashboardPage, '/')
+  assert.equal(view.querySelector('.hotel-hero video'), null)
+  assert.ok(view.querySelector('.hotel-hero img').src)
+})
 test('landing has a search form and does not request or show the room catalog', async t => {
   let requests = 0
   roomApi.list = async () => { requests++; return [type()] }
@@ -278,6 +321,33 @@ test('landing has a search form and does not request or show the room catalog', 
   assert.equal(requests, 0)
   assert.equal(view.querySelector('.stay-price-trigger'), null)
   assert.equal(view.querySelectorAll('input[type=date]').length, 2)
+})
+
+test('changing destination scopes prices, room photos and booking links to one property', async t => {
+  const catalog = ['SH', 'MK', 'HN'].map((hotelCode, index) => ({
+    ...type(), hotelCode, id: 5 + index, name: hotelCode + ' Deluxe', coverImageUrl: '/' + hotelCode + '.jpg',
+  }))
+  roomApi.list = async () => catalog
+  const quoted = []
+  t.mock.method(bookingApi, 'search', async () => catalog.map(room => ({ ...room, availableRoomCount: 1 })))
+  t.mock.method(bookingApi, 'quote', async room => {
+    quoted.push(room.hotelCode)
+    return { nights: 2, payableAmount: room.id * 200000, discountAmount: 0 }
+  })
+  const view = await mount(t, RoomSearchPage, '/rooms?arrival=2035-04-01&departure=2035-04-03&adults=2')
+  assert.equal(view.querySelectorAll('.hotel-option').length, 2)
+  assert.match(view.textContent, /Cầu Rồng/)
+  assert.match(view.textContent, /biển Mỹ Khê/)
+  await act(async () => view.querySelectorAll('.hotel-option')[1].click())
+  assert.equal(view.querySelector('.portal-room-card h3').textContent, 'MK Deluxe')
+  assert.match(view.querySelector('.portal-room-card img').src, /MK.jpg/)
+  assert.match(view.querySelector('a[href^="/booking"]').href, /hotel=MK&roomTypeId=6/)
+  const city = view.querySelector('select[aria-label="Điểm đến"]')
+  assert.equal(city.options.length, 5)
+  await act(async () => { city.value = 'Hà Nội'; city.dispatchEvent(new window.Event('change', { bubbles: true })) })
+  assert.equal(view.querySelectorAll('.hotel-option').length, 1)
+  assert.equal(view.querySelector('.portal-room-card h3').textContent, 'HN Deluxe')
+  assert.deepEqual(quoted, ['SH', 'MK', 'HN'])
 })
 
 const aprilRates = [

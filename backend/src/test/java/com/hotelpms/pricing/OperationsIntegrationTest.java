@@ -95,6 +95,7 @@ class OperationsIntegrationTest {
             jdbc.update("INSERT INTO app_users(id,email,password_hash,full_name) VALUES (?,?,?,?)", id, "ops-" + id + "@test.invalid", "unused", "Private fixture name");
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?", id,
                     id == ADMIN ? "ADMIN" : id == STAFF ? "STAFF" : "CUSTOMER");
+            if (id == STAFF) jdbc.update("UPDATE app_users SET staff_hotel_code='SH' WHERE id=?", STAFF);
         }
         jdbc.update("INSERT INTO customer_profiles(user_id,phone_number,tier_code) VALUES (?, '0912345678', 'VIP')", CUSTOMER);
         jdbc.update("INSERT INTO room_types(id,code,name,max_occupancy,base_price_per_night) VALUES (?, 'OPS_QA','Operational QA',2,800000)", TYPE);
@@ -135,7 +136,7 @@ class OperationsIntegrationTest {
         block(86014, AS_OF.minusSeconds(60), AS_OF.plusSeconds(120));
         block(86015, AS_OF.minusSeconds(60), AS_OF);
 
-        var overview = reads.floorOverview(AS_OF);
+        var overview = reads.floorOverview(AS_OF, null);
         assertThat(overview.asOf()).isEqualTo(AS_OF);
         var floors = overview.floors().stream().filter(floor -> floor.rooms().stream().anyMatch(room -> room.roomId() >= 86011 && room.roomId() <= 86019)).toList();
         assertThat(floors).extracting(FloorOverview.Floor::floorNumber).containsExactly(1, 2, null);
@@ -153,6 +154,22 @@ class OperationsIntegrationTest {
         for (long id : new long[]{86015, 86017, 86018, 86019}) {
             assertThat(rooms.get(id).operationalStatus()).isEqualTo(FloorOverview.Status.AVAILABLE);
             assertThat(rooms.get(id).assignment()).isNull();
+        }
+    }
+
+    @Test
+    void hotelFilterScopesRoomListsAndCannotOverrideStaffAssignment() throws Exception {
+        jdbc.update("UPDATE room_types SET hotel_code='MK' WHERE id=?", INACTIVE_TYPE);
+        room(86012, INACTIVE_TYPE, 1, true);
+        String calendar = "/api/v1/staff/room-calendar?from=2035-11-01T00:00:00Z&to=2035-11-05T00:00:00Z";
+        for (String path : new String[]{FLOOR, calendar}) {
+            var response = mvc.perform(get(path).param("hotelCode", "MK").header("Authorization", auth(ADMIN)))
+                    .andExpect(status().isOk()).andReturn();
+            assertThat(response.getResponse().getContentAsString()).contains("OPS-86012").doesNotContain("OPS-86011");
+            var staff = mvc.perform(get(path).header("Authorization", auth(STAFF))).andExpect(status().isOk()).andReturn();
+            assertThat(staff.getResponse().getContentAsString()).contains("OPS-86011").doesNotContain("OPS-86012");
+            mvc.perform(get(path).param("hotelCode", "MK").header("Authorization", auth(STAFF)))
+                    .andExpect(status().isForbidden());
         }
     }
 

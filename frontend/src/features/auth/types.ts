@@ -1,5 +1,5 @@
 export type Role = 'CUSTOMER' | 'STAFF' | 'ADMIN'
-export type SessionUser = { email: string; fullName: string; roles: Role[] }
+export type SessionUser = { hotelCode?: string; email: string; fullName: string; roles: Role[] }
 export type AuthUser = SessionUser & { id: number }
 export type AuthResponse = { accessToken: string; tokenType: 'Bearer'; expiresIn: number; user: AuthUser }
 // Current backend returns AuthResponse; also support successful registration without a token.

@@ -1,4 +1,4 @@
-export type StaySearch = { arrival: string; departure: string; adults: number; children: number }
+export type StaySearch = { hotel?: string; arrival: string; departure: string; adults: number; children: number }
 
 export function hotelToday(now = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
@@ -30,10 +30,11 @@ export function readStay(params: URLSearchParams, today = hotelToday()): StaySea
     const value = raw == null || raw === '' ? fallback : Number(raw)
     return Number.isInteger(value) && value >= min && value <= 10 ? value : fallback
   }
-  return { arrival: params.get('arrival') ?? today, departure: params.get('departure') ?? addDays(today, 1), adults: count('adults', 2, 1), children: count('children', 0, 0) }
+  const hotel = params.get('hotel')
+  return { ...(hotel ? { hotel } : {}), arrival: params.get('arrival') ?? today, departure: params.get('departure') ?? addDays(today, 1), adults: count('adults', 2, 1), children: count('children', 0, 0) }
 }
 export function stayParams(stay: StaySearch): string {
-  return new URLSearchParams({ arrival: stay.arrival, departure: stay.departure, adults: String(stay.adults), children: String(stay.children) }).toString()
+  return new URLSearchParams({ arrival: stay.arrival, departure: stay.departure, adults: String(stay.adults), children: String(stay.children), ...(stay.hotel ? { hotel: stay.hotel } : {}) }).toString()
 }
 
 export function hasStayDates(params: URLSearchParams): boolean {

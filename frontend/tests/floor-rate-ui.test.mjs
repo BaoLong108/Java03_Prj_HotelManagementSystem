@@ -105,10 +105,51 @@ test('floor map distinguishes pending, error and a successful empty refresh', as
 test('workspace navigation exposes Floor Map to staff and Rate Calendar to Admin', async t => {
   floorApi.overview = async () => overview
   const staff = await mount(t, App, '/staff/rooms', ['STAFF'])
+  assert.equal(staff.querySelector('.hotel-view'), null)
   assert.ok(staff.querySelector('a[href="/staff/rooms"]'))
   assert.equal(staff.querySelector('a[href="/admin/rate-calendar"]'), null)
   const admin = await mount(t, App, '/staff/rooms', ['ADMIN'])
   assert.ok(admin.querySelector('a[href="/admin/rate-calendar"]'))
+})
+
+test('a Safari tap on logout survives blur without a focus target, outside taps still dismiss', async t => {
+  const view = await mount(t, App, '/staff/quick-check-in', ['STAFF'])
+  const menu = view.querySelector('.workspace-header .account-menu')
+  await click(menu.querySelector('summary'))
+  await act(async () => menu.querySelector('summary').dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: null })))
+  assert.equal(menu.open, true)
+  await click(menu.querySelector('.account-dropdown button'))
+  assert.match(view.querySelector('dialog[open]').textContent, /Đăng xuất tài khoản/)
+  await click(button(view.querySelector('dialog[open]'), 'Quay lại'))
+  await click(menu.querySelector('summary'))
+  await act(async () => document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true })))
+  assert.equal(menu.open, false)
+})
+
+test('switching hotels clears the old room and ignores slow floor responses', async t => {
+  let finish
+  floorApi.overview = async (_signal, code) => {
+    if (code === 'SH') return new Promise(resolve => { finish = resolve })
+    assert.equal(code, 'MK')
+    return { asOf: at, floors: [{ floorNumber: 1, rooms: [room(4, 'MK-101', 'AVAILABLE')] }] }
+  }
+  const admin = await mount(t, App, '/staff/rooms?hotel=SH', ['ADMIN'])
+  const select = admin.querySelector('.hotel-view select')
+  assert.equal(select.options.length, 6)
+  await change(select, 'MK')
+  await act(async () => finish(overview))
+  assert.deepEqual([...admin.querySelectorAll('.floor-room strong')].map(el => el.textContent), ['MK-101'])
+  assert.equal(window.sessionStorage.getItem('room-view:1'), 'MK')
+})
+
+test('a room type link switches to the right hotel before loading rates', async t => {
+  const requests = []
+  adminRoomApi.types = async () => [{ ...types[0], hotelCode: 'SH' }, { ...types[1], hotelCode: 'HN' }]
+  rateApi.month = async (id, month) => { requests.push(id); return calendar(id, month) }
+  const view = await mount(t, App, '/admin/rate-calendar?roomTypeId=2')
+  assert.equal(view.querySelector('.hotel-view select').value, 'HN')
+  assert.deepEqual(requests, [2])
+  assert.equal(inputFor(view, 'Loại phòng').options.length, 1)
 })
 
 test('rate calendar reloads the selected room type and month, with errors visible', async t => {

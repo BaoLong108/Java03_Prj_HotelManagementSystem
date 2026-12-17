@@ -25,6 +25,8 @@ export function parseDaily(raw: unknown): { items: DailyBooking[]; truncated: bo
   })
   return { items, truncated: raw.truncated }
 }
-export async function getDaily(filters: DailyFilters, signal?: AbortSignal) {
-  return parseDaily(await apiRequest<unknown>(`/api/v1/staff/bookings/daily?${dailyQuery(filters)}`, { signal }))
+export async function getDaily(filters: DailyFilters, signal?: AbortSignal, hotelCode?: string) {
+  const query = dailyQuery(filters)
+  if (hotelCode) query.set('hotelCode', hotelCode)
+  return parseDaily(await apiRequest<unknown>(`/api/v1/staff/bookings/daily?${query}`, { signal }))
 }

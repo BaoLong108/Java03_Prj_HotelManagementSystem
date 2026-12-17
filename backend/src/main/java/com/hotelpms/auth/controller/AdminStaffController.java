@@ -23,7 +23,7 @@ class AdminStaffController {
 
     record Create(@NotBlank @Email @Size(max = 255) String email,
             @NotBlank @Size(max = 150) String fullName,
-            @ValidPassword @Size(min = 12) String password) {}
+            @ValidPassword @Size(min = 12) String password, com.hotelpms.room.entity.Hotel hotelCode) {}
     record Update(@NotNull Boolean active) {}
 
     @GetMapping
@@ -39,7 +39,7 @@ class AdminStaffController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     StaffAccounts.Account create(@Valid @RequestBody Create input, @AuthenticationPrincipal Jwt jwt) {
-        return staff.create(input.email(), input.fullName(), input.password(), Long.parseLong(jwt.getSubject()));
+        return staff.create(input.email(), input.fullName(), input.password(), input.hotelCode(), Long.parseLong(jwt.getSubject()));
     }
 
     @PatchMapping("/{id}/active")

@@ -100,6 +100,7 @@ class LoyaltyIntegrationTest {
             jdbc.update("""
                 insert into app_users(id,email,password_hash,full_name) values(?,?,?,?) on conflict(id) do nothing
                 """, id, "loyalty-" + id + "@test.invalid", "unused", "Loyalty Test");
+            if (id == STAFF) jdbc.update("UPDATE app_users SET staff_hotel_code='SH' WHERE id=?", STAFF);
             String role = id == STAFF ? "STAFF" : id == ADMIN ? "ADMIN" : "CUSTOMER";
             jdbc.update("insert into user_roles(user_id,role_id) select ?,id from roles where code=? on conflict do nothing", id, role);
         }
@@ -119,7 +120,7 @@ class LoyaltyIntegrationTest {
     }
 
     @AfterEach void clean() {
-        jdbc.update("update bookings set voucher_code=null,voucher_discount_amount=0,payable_amount=base_amount-discount_amount where customer_id in (?,?)", CUSTOMER, OTHER);
+        jdbc.update("update bookings set voucher_code=null,voucher_discount_amount=0,payable_amount=base_amount-discount_amount+buffet_amount where customer_id in (?,?)", CUSTOMER, OTHER);
         jdbc.update("delete from loyalty_vouchers where customer_id in (?,?)", CUSTOMER, OTHER);
         jdbc.update("delete from loyalty_awards where customer_id in (?,?)", CUSTOMER, OTHER);
         jdbc.update("delete from payment_attempts where booking_id in (select id from bookings where customer_id in (?,?))", CUSTOMER, OTHER);
@@ -373,6 +374,73 @@ class LoyaltyIntegrationTest {
                 .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getCode()).isEqualTo("VOUCHER_CODE_UNAVAILABLE"));
         assertThat(accounts.summary(CUSTOMER).pointsBalance()).isEqualTo(100);
         assertThat(vouchers.wallet(CUSTOMER, 0).totalElements()).isEqualTo(2);
+    }
+
+    private String breakfastBody(String selection, int nights) {
+        return """
+            {"roomTypeId":81001,"guestCount":2,"startAt":"2032-01-01T05:00:00Z",
+             "endAt":"2032-01-0%dT03:00:00Z","buffet":%s}
+            """.formatted(1 + nights, selection);
+    }
+
+    @Test void buffetRejectsArrivalDayDuplicatesAndInvalidGuestCounts() throws Exception {
+        for (var selection : java.util.List.of(
+                "{\"guests\":1,\"dates\":[\"2032-01-01\"]}",
+                "{\"guests\":1,\"dates\":[\"2032-01-05\"]}",
+                "{\"guests\":2,\"dates\":[\"2032-01-02\",\"2032-01-02\"]}",
+                "{\"guests\":2,\"dates\":[null]}", "{\"guests\":1,\"dates\":[]}",
+                "{\"guests\":0,\"dates\":[\"2032-01-02\"]}",
+                "{\"guests\":3,\"dates\":[\"2032-01-02\"]}")) {
+            mvc.perform(post("/api/v1/bookings").header("Authorization", token(CUSTOMER))
+                    .contentType("application/json").content(breakfastBody(selection, 3)))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(bookings.getCustomerBookings(CUSTOMER)).isEmpty();
+    }
+
+    @Test void buffetSnapshotIncludesSelectedMorningsButOnlyRoomNetEarnsPoints() throws Exception {
+        setPoints(50);
+        jdbc.update("update customer_profiles set eligible_spend_total=10000000,tier_code='VIP' where user_id=?", CUSTOMER);
+        var voucher = vouchers.redeem(CUSTOMER, new RedeemVoucherRequest(50, "vip-buffet-combo"));
+        var body = breakfastBody("{\"guests\":2,\"dates\":[\"2032-01-04\",\"2032-01-02\"]}", 3);
+        var created = mvc.perform(post("/api/v1/bookings").header("Authorization", token(CUSTOMER))
+                        .contentType("application/json").content(body)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.discountAmount").value(300000))
+                .andExpect(jsonPath("$.buffet.amount").value(800000))
+                .andExpect(jsonPath("$.buffet.unitPrice").value(200000))
+                .andExpect(jsonPath("$.payableAmount").value(3500000)).andReturn();
+        var code = json.readTree(created.getResponse().getContentAsString()).get("bookingCode").asText();
+        mvc.perform(get("/api/v1/staff/bookings/search").param("bookingCode", code).header("Authorization", token(STAFF)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].buffet.dates[0]").value("2032-01-02"));
+        var applied = vouchers.apply(code, voucher.code(), CUSTOMER);
+        assertThat(applied.buffet().dates()).hasSize(2);
+        assertThat(applied.payableAmount()).isEqualByComparingTo("3100000");
+        assertThat(vouchers.remove(code, CUSTOMER).payableAmount()).isEqualByComparingTo("3500000");
+        vouchers.apply(code, voucher.code(), CUSTOMER);
+        var payment = demoPayments.pay(new DemoPaymentRequest(code, "breakfast-combo-paid", false), CUSTOMER);
+        assertThat(payment.requestedAmount()).isEqualByComparingTo("3100000");
+        assertThat(bookings.completeBookingIfConfirmed(applied.id(), NOW)).isTrue();
+        assertThat(accounts.summary(CUSTOMER).eligibleSpendTotal()).isEqualByComparingTo("12300000");
+        assertThat(accounts.summary(CUSTOMER).pointsBalance()).isEqualTo(230);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(confirmations.pdf(code, CUSTOMER, false))) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("Breakfast buffet: 2 guests x 2 mornings", "2032-01-02, 2032-01-04", "Paid: 3100000.00 VND");
+        }
+    }
+
+    @Test void voucherPaysRoomFirstAndThenBuffetWithoutAwardingAnyPoints() {
+        setPoints(100);
+        jdbc.update("update customer_profiles set eligible_spend_total=10000000,tier_code='VIP' where user_id=?", CUSTOMER);
+        var voucher = vouchers.redeem(CUSTOMER, new RedeemVoucherRequest(100, "room-first-voucher"));
+        var hold = bookings.createBooking(CUSTOMER, new CreateBookingRequest(ROOM_TYPE, (short) 2,
+                Instant.parse("2032-01-01T05:00:00Z"), Instant.parse("2032-01-02T03:00:00Z"), null,
+                new CreateBookingRequest.BuffetSelection(2, java.util.List.of(java.time.LocalDate.parse("2032-01-02")))));
+        var applied = vouchers.apply(hold.bookingCode(), voucher.code(), CUSTOMER);
+        assertThat(applied.payableAmount()).isEqualByComparingTo("300000");
+        demoPayments.pay(new DemoPaymentRequest(hold.bookingCode(), "buffet-balance", false), CUSTOMER);
+        assertThat(bookings.completeBookingIfConfirmed(hold.id(), NOW)).isTrue();
+        assertThat(accounts.summary(CUSTOMER).pointsBalance()).isZero();
+        assertThat(accounts.summary(CUSTOMER).eligibleSpendTotal()).isEqualByComparingTo("10000000");
     }
 
     @Test void voucherDiscountComesAfterVipAndOnlyNetPaymentEarnsPoints() throws Exception {

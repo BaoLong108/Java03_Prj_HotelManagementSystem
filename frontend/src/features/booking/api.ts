@@ -24,8 +24,8 @@ export const bookingApi = {
     return bookingApi.getByCode(code)
   },
   getRoomTypes: (signal?: AbortSignal) => apiRequest<RoomType[]>('/api/v1/rooms', { signal, auth: false }),
-  search: (body: CreateBookingRequest, signal?: AbortSignal) =>
-    apiRequest<RoomType[]>(`/api/v1/rooms/availability?${params(body)}`, { signal, auth: false }),
+  search: (body: CreateBookingRequest, signal?: AbortSignal, hotel?: string) =>
+    apiRequest<RoomType[]>(`/api/v1/rooms/availability?${params(body)}${hotel ? `&hotelCode=${encodeURIComponent(hotel)}` : ''}`, { signal, auth: false }),
   quote: async (room: RoomType, body: CreateBookingRequest, signal?: AbortSignal): Promise<PriceQuote & { appliedTier: string }> => {
     const result = await apiRequest<Omit<PriceQuote, 'roomType' | 'guestCount'> & { roomTypeId: number; appliedTier: string }>(
       `/api/v1/pricing/quote?${params(body)}`, { signal })

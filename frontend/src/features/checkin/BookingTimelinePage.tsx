@@ -7,12 +7,23 @@ import { Icon } from '../../shared/ui/Icon'
 import { bookingApi } from '../booking/api'
 import { BookingStatusBadge } from '../booking/BookingComponents'
 import { formatDateTime, formatVnd } from '../booking/types'
+import { GuestReview } from '../stay/Reviews'
+import { BuffetSummary } from '../booking/BreakfastBuffet'
 import { NightlyPrices } from '../pricing/CustomerRates'
 import { checkInApi } from './checkInApi'
 import type { BookingTimeline, Stage } from './checkInApi'
 import { CheckInStatus } from './CheckInStatus'
 import { ArrivalPass } from './ArrivalPass'
 import './checkIn.css'
+
+const mailStatus = {
+  DISABLED: 'Khách sạn chưa bật gửi email. Bạn có thể dùng mã QR bên dưới.',
+  AVAILABLE: 'Bạn có thể yêu cầu gửi mã QR và PDF đến email nhận thông tin trong tài khoản.',
+  PENDING: 'Đang chờ gửi email xác nhận kèm mã QR và thông tin thanh toán.',
+  RETRYING: 'Gửi email chưa thành công. Hệ thống sẽ thử lại tự động.',
+  FAILED: 'Chưa gửi được email. Vui lòng dùng mã QR bên dưới hoặc liên hệ lễ tân.',
+  SENT: 'Máy chủ thư đã nhận email xác nhận. Hãy kiểm tra cả thư mục spam.',
+}
 
 const stages: Record<Stage, string> = {
   CREATED: 'Đã tạo đặt phòng', PAYMENT_PENDING: 'Chờ thanh toán', PAYMENT_SUCCEEDED: 'Thanh toán thành công',
@@ -91,6 +102,17 @@ function BookingTimelineContent({ code }: { code: string }) {
     {loadError ? <Alert>{loadError} <Button variant="ghost" onClick={refresh}>Thử lại</Button></Alert> :
       !data ? <Card><Skeleton lines={5} /></Card> : <>
         <StaySummary data={data} download={download} pdfBusy={pdfBusy} />
+        {data.checkIn?.checkedInAt && <Card className="stay-row">
+          <div><h2>{data.checkIn.checkedOutAt ? 'Sổ chi phí' : 'Dịch vụ tại phòng'}</h2>
+            <p className="muted">{data.checkIn.checkedOutAt ? 'Xem các dịch vụ đã dùng và lịch sử thu phí.' : 'Đặt món, gọi đồ uống, giặt ủi hoặc đưa đón sân bay.'}</p></div>
+          <LinkButton to={'/my-bookings/' + code + '/services'}>{data.checkIn.checkedOutAt ? 'Xem chi phí' : 'Gọi dịch vụ & thanh toán'}</LinkButton>
+        </Card>}
+        {data.checkIn?.checkedOutAt && <GuestReview code={code} />}
+        {data.confirmationEmail && <Alert tone={data.confirmationEmail === 'FAILED' ? 'warning' : 'neutral'}>
+          {mailStatus[data.confirmationEmail]}
+          {data.confirmationEmail === 'AVAILABLE' && <Button variant="secondary" busy={busy}
+            onClick={() => changeRequest(() => checkInApi.requestEmail(code), 'Đã tiếp nhận yêu cầu gửi email.')}>Gửi email xác nhận</Button>}
+        </Alert>}
         {data.checkIn && <ArrivalPass data={data} refresh={refresh} />}
         <div className="journey-grid">
           <Card>
@@ -149,6 +171,7 @@ function StaySummary({ data, download, pdfBusy }: { data: BookingTimeline; downl
       <dl className="details-list">
         <div><dt>Tiền phòng trước ưu đãi</dt><dd>{formatVnd(booking.baseAmount)}</dd></div>
         <div><dt>Ưu đãi thành viên</dt><dd>{formatVnd(booking.discountAmount)}</dd></div>
+        {booking.buffet && <BuffetSummary buffet={booking.buffet} />}
         <div><dt>Ưu đãi voucher{booking.voucherCode ? ` (${booking.voucherCode})` : ''}</dt><dd>{formatVnd(booking.voucherDiscountAmount ?? 0)}</dd></div>
         <div className="summary-total"><dt>Tổng sau ưu đãi</dt><dd><strong>{formatVnd(booking.payableAmount)}</strong></dd></div>
       </dl>

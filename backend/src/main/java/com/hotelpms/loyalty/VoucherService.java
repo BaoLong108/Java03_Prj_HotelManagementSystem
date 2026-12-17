@@ -111,7 +111,7 @@ public class VoucherService {
         if (!booking.getCustomerId().equals(voucher.getCustomerId()) || !booking.getId().equals(voucher.getBookingId())
                 || voucher.getUsedAt() != null) throw error("VOUCHER_NOT_AVAILABLE", "Mã không còn khả dụng cho booking này");
         if (!booking.isHoldActive(Instant.now())) throw error("BOOKING_EXPIRED", "Đã hết hạn giữ phòng");
-        if (booking.getVoucherDiscountAmount().compareTo(booking.getAfterMembershipAmount().min(voucher.getDiscountAmount())) != 0)
+        if (booking.getVoucherDiscountAmount().compareTo(booking.getBeforeVoucherAmount().min(voucher.getDiscountAmount())) != 0)
             throw error("VOUCHER_PRICE_MISMATCH", "Giá trị giảm không khớp, vui lòng tải lại booking");
         voucher.consume(now);
         vouchers.saveAndFlush(voucher);

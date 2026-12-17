@@ -1,5 +1,7 @@
 package com.hotelpms.booking.repository;
 
+import com.hotelpms.auth.security.StaffHotel;
+
 import com.hotelpms.booking.entity.Booking;
 import com.hotelpms.booking.entity.BookingStatus;
 import java.time.Instant;
@@ -15,9 +17,21 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     Optional<Booking> findByBookingCode(String bookingCode);
 
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM room_types WHERE id=:type AND hotel_code=:hotel)", nativeQuery = true)
+    boolean belongsToHotel(@Param("type") long type, @Param("hotel") String hotel);
+
+    default void requireHotelAccess(Booking booking) {
+        String hotel = StaffHotel.current();
+        if (hotel != null && !belongsToHotel(booking.getRoomTypeId(), hotel)) throw StaffHotel.denied();
+    }
+
     @Query(value = "SELECT EXISTS (SELECT 1 FROM booking_check_ins WHERE booking_id=:id AND checked_out_at IS NULL)",
             nativeQuery = true)
     boolean hasOpenStay(@Param("id") long id);
+
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM booking_check_ins WHERE booking_id=:id AND checked_out_at <= :now)",
+            nativeQuery = true)
+    boolean hasCheckedOutBy(@Param("id") long id, @Param("now") Instant now);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.bookingCode = :bookingCode")

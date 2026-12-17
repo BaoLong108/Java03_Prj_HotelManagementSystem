@@ -8,6 +8,7 @@ import com.hotelpms.auth.repository.CustomerProfileRepository;
 import com.hotelpms.auth.repository.RoleRepository;
 import com.hotelpms.auth.repository.UserRepository;
 import com.hotelpms.auth.validation.PasswordValidator;
+import com.hotelpms.room.entity.Hotel;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -47,14 +48,22 @@ public class DemoDataSeeder implements ApplicationRunner {
             throw new IllegalArgumentException("DEMO_SEED_PASSWORD must satisfy the registration password policy");
         }
         seed(DemoAccountEmails.CUSTOMER, "Demo Customer", RoleCode.CUSTOMER);
-        seed(DemoAccountEmails.STAFF, "Demo Staff", RoleCode.STAFF);
+        for (Hotel hotel : Hotel.values()) {
+            seed(DemoAccountEmails.staff(hotel), hotel == Hotel.SH ? "Demo Staff" : "Demo Staff " + hotel, RoleCode.STAFF, hotel);
+        }
         seed(DemoAccountEmails.ADMIN, "Demo Admin", RoleCode.ADMIN);
     }
 
     private void seed(String email, String name, RoleCode code) {
+        seed(email, name, code, null);
+    }
+
+    private void seed(String email, String name, RoleCode code, Hotel hotel) {
         if (users.existsByEmailIgnoreCase(email)) return;
         var role = roles.findByCode(code).orElseThrow();
-        User user = users.saveAndFlush(new User(email, passwords.encode(demoPassword), name, Set.of(role)));
+        User user = new User(email, passwords.encode(demoPassword), name, Set.of(role));
+        if (hotel != null) user.assignHotel(hotel);
+        users.saveAndFlush(user);
         if (code == RoleCode.CUSTOMER) profiles.save(new CustomerProfile(user, null));
     }
 }

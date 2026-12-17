@@ -56,7 +56,7 @@ export function VoucherWallet({ pointsBalance, onRedeemed }: { pointsBalance?: n
 
   return <Card className="voucher-wallet">
     <div className="card-heading"><h2>Đổi điểm lấy mã giảm giá</h2><Button variant="secondary" disabled={busy} onClick={() => setRevision(value => value + 1)}>Tải lại mã</Button></div>
-    <p className="muted">Đổi điểm thành mã của riêng bạn, dùng một lần cho một booking. Giảm tiếp trên giá phòng sau ưu đãi hạng thành viên, tối đa bằng số phải trả. Phần dư không hoàn lại.</p>
+    <p className="muted">Mỗi booking dùng một mã. Voucher trừ vào tiền phòng sau ưu đãi hạng trước, rồi đến buffet sáng đặt kèm. Phần dư không hoàn lại. Mã không áp dụng cho dịch vụ gọi trong kỳ nghỉ.</p>
     {loadError ? <Alert>{loadError}</Alert> : !data ? <LoadingState message="Đang tải các gói đổi điểm và ví mã…" /> : <>
       <div className="voucher-offers">{data.offers.map(offer => <div key={offer.pointsCost}>
         <strong><PriceDisplay amount={offer.discountAmount} /></strong><span>{offer.pointsCost} điểm</span>

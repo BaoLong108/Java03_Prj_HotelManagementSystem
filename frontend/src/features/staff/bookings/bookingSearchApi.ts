@@ -23,7 +23,16 @@ function common(raw: Record<string, unknown>, numeric: boolean) {
   if (!text(raw.bookingCode) || !isBookingStatus(raw.status) || !id(raw.guestCount)
       || !isOffsetDateTime(raw.startAt) || !isOffsetDateTime(raw.endAt) || Date.parse(raw.startAt) >= Date.parse(raw.endAt)
       || (raw.holdExpiresAt != null && !isOffsetDateTime(raw.holdExpiresAt))) return invalid()
+  let buffet: BookingSearchItem['buffet']
+  if (raw.buffet != null) {
+    if (!record(raw.buffet)) return invalid()
+    const { guests, dates } = raw.buffet
+    if (!id(guests) || guests > raw.guestCount || !Array.isArray(dates)
+        || !dates.length || !dates.every(day => text(day) && /^\d{4}-\d{2}-\d{2}$/.test(day))) return invalid()
+    buffet = { guests, dates }
+  }
   return { bookingCode: raw.bookingCode, status: raw.status, startAt: raw.startAt, endAt: raw.endAt,
+    ...(buffet ? { buffet } : {}),
     guestCount: raw.guestCount, ...(isOffsetDateTime(raw.holdExpiresAt) ? { holdExpiresAt: raw.holdExpiresAt } : {}),
     baseAmount: decimal(raw.baseAmount, numeric), discountRate: decimal(raw.discountRate, numeric, true), payableAmount: decimal(raw.payableAmount, numeric) }
 }

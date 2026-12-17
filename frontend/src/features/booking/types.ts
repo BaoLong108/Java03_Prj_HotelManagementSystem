@@ -1,6 +1,8 @@
 export type BookingStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED'
 
 export type NightlyRate = { date: string; nightlyRate: number; deltaAmount: number }
+export type BuffetSelection = { guests: number; dates: string[] }
+export type BuffetSnapshot = BuffetSelection & { unitPrice: number; amount: number }
 export type NightlyBreakdown = {
   basePricePerNight?: number | null
   nightlyRates?: NightlyRate[]
@@ -23,6 +25,7 @@ export type BookingResponse = NightlyBreakdown & {
   payableAmount: number
   voucherCode?: string | null
   voucherDiscountAmount?: number
+  buffet?: BuffetSnapshot | null
   afterMembershipAmount?: number
   createdAt: string
   confirmedAt?: string | null
@@ -32,6 +35,7 @@ export type BookingResponse = NightlyBreakdown & {
 }
 
 export type CreateBookingRequest = {
+  buffet?: BuffetSelection
   roomTypeId: number
   guestCount: number
   startAt: string
@@ -39,6 +43,7 @@ export type CreateBookingRequest = {
 }
 
 export type RoomType = {
+  hotelCode?: string
   id: number
   code: string
   name: string
@@ -52,6 +57,7 @@ export type RoomType = {
 }
 
 export type PriceQuote = NightlyBreakdown & {
+  buffetUnitPrice?: number
   roomType: RoomType
   nights: number
   guestCount: number

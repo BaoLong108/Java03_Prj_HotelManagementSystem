@@ -1,0 +1,58 @@
+.stay-stack, .stay-columns, .stay-desk, .stay-menu, .stay-picker, .stay-totals, .stay-line {
+  display: grid; gap: 16px; min-width: 0; align-content: start; overflow-wrap: anywhere;
+}
+.stay-stack > *, .stay-columns > *, .stay-desk > *, .stay-menu > * { min-width: 0; }
+.stay-columns { grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); gap: 24px; align-items: start; }
+.stay-desk { grid-template-columns: minmax(240px, .7fr) minmax(0, 1.8fr); align-items: start; gap: 24px; }
+.stay-stack h2, .stay-stack h3, .stay-row h2, .stay-stack p, .stay-row p { margin: 0; }
+.stay-stack label { font-weight: 600; font-size: 14px; }
+.stay-stack textarea, .stay-stack select, .stay-stack input[type=file] {
+  display: block; width: 100%; min-width: 0; margin-top: 8px; padding: 12px; border-radius: 8px;
+  border: 1px solid var(--border); color: var(--ink); font-weight: 400; background: white; resize: vertical;
+}
+.stay-row, .stay-tools, .stay-rating { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; overflow-wrap: anywhere; }
+.stay-row { justify-content: space-between; }
+.stay-row > * { min-width: 0; }
+.stay-menu { grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); }
+.stay-menu .card { display: flex; flex-direction: column; border-top: 3px solid #b9a274; }
+.stay-menu .card > :last-child { margin-top: auto; }
+.service-photo { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 190px; border-radius: 9px; object-fit: cover; }
+.service-photo-input { display: grid; gap: 8px; }
+.service-photo-input .service-photo { max-height: 145px; object-fit: contain; background: var(--canvas); }
+.stay-menu .eyebrow { margin: 0; font-size: 11px; }
+.stay-chip, .stay-choice { background: white; color: var(--ink); padding: 10px 14px; border: 1px solid var(--border); border-radius: 24px; }
+.stay-chip[aria-pressed=true], .stay-choice[aria-current=page] { background: var(--primary); color: white; }
+.stay-chip:hover, .stay-choice:hover { border-color: var(--primary); }
+.stay-choice { display: grid; gap: 6px; padding: 16px; border-radius: var(--radius); }
+.stay-choice small { color: inherit; }
+.stay-picker { max-height: 62vh; overflow-y: auto; gap: 10px; }
+.stay-line { border-top: 1px solid var(--border); padding: 16px 0 0; gap: 8px; }
+.stay-line small { color: var(--muted); }
+.stay-line .button, .stay-menu .button { padding: 8px 14px; min-height: 40px; }
+.stay-totals { gap: 10px; padding: 18px; background: var(--canvas); border-radius: var(--radius); font-variant-numeric: tabular-nums; }
+.stay-totals > :last-child { border-top: 1px solid var(--border); padding-top: 12px; font-size: 18px; }
+.stay-bill { scroll-margin-top: 100px; }
+.button.stay-jump { display: none; }
+.stay-bill summary { color: var(--primary); font-weight: 600; padding: 6px 0; }
+.stay-reviews { margin-top: 24px; }
+.stay-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
+.stay-reply { background: var(--canvas); padding: 16px; border-left: 3px solid var(--gold); }
+.stay-rating { gap: 2px; }
+.stay-rating button { padding: 0; width: 42px; min-height: 44px; font-size: 32px; color: #aeb9b7; background: transparent; border: 0; }
+.stay-rating .star-on, .stay-rating button:hover, .guest-stars { color: #a16b16; }
+.guest-stars { letter-spacing: 3px; font-size: 20px; }
+.stay-photo { border: 0; padding: 0; background: none; }
+.stay-photo img { display: block; width: 90px; height: 78px; object-fit: cover; border-radius: 8px; }
+.stay-viewer.dialog { width: min(90vw, 960px); }
+.stay-viewer img { display: block; width: 100%; max-height: 70vh; object-fit: contain; }
+@media (max-width: 900px) {
+  .button.stay-jump { display: inline-flex; }
+  .stay-return .stay-bill { order: -1; }
+  .stay-return .stay-jump { display: none; }
+  .stay-columns, .stay-desk { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .stay-picker { max-height: 250px; }
+  .stay-stack { gap: 14px; }
+  .stay-row .button, .stay-tools .button { white-space: normal; }
+  .stay-totals { font-size: 14px; padding: 14px; }
+  .stay-stack input, .stay-stack textarea, .stay-stack select { font-size: 16px; }
+}

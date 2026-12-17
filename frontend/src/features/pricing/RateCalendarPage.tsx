@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { errorMessage } from '../../shared/api/client'
 import { Alert, Button, Card, ConfirmDialog, EmptyState, Field, PageHeader, Select, Skeleton } from '../../shared/ui'
+import { useHotelCode } from '../rooms/hotelView'
 import { adminRoomApi } from '../rooms/adminApi'
 import type { RoomTypeResponse } from '../rooms/api'
 import { formatVnd } from '../staff/bookings/bookingSearchFormat'
@@ -46,6 +47,7 @@ function BaseRateEditor({ calendar, onSaved }: { calendar: RateCalendar; onSaved
 
 export function RateCalendarPage() {
   const [params] = useSearchParams()
+  const hotelCode = useHotelCode()
   const requestedId = params.get('roomTypeId')
   const [types, setTypes] = useState<RoomTypeResponse[] | null>(null)
   const [typeId, setTypeId] = useState('')
@@ -66,13 +68,13 @@ export function RateCalendarPage() {
     setTypeError('')
     adminRoomApi.types(controller.signal).then(result => {
       if (controller.signal.aborted) return
-      const active = result.filter(type => type.active)
+      const active = result.filter(type => type.active && (!hotelCode || type.hotelCode === hotelCode))
       setTypes(active)
       const selected = active.find(type => String(type.id) === requestedId) ?? active[0]
       setTypeId(selected ? String(selected.id) : '')
     }).catch(reason => { if (!controller.signal.aborted) setTypeError(errorMessage(reason)) })
     return () => controller.abort()
-  }, [requestedId, reloadTypes])
+  }, [requestedId, reloadTypes, hotelCode])
 
   useEffect(() => {
     if (!typeId) return

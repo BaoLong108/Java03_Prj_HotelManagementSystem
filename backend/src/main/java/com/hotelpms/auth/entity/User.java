@@ -1,5 +1,6 @@
 package com.hotelpms.auth.entity;
 
+import com.hotelpms.room.entity.Hotel;
 import com.hotelpms.shared.model.AuditedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -34,6 +35,10 @@ public class User extends AuditedEntity {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "staff_hotel_code", length = 2)
+    private Hotel staffHotelCode;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"),
             inverseJoinColumns = @JoinColumn(name = "role_id"))
@@ -46,6 +51,12 @@ public class User extends AuditedEntity {
         this.passwordHash = passwordHash;
         this.fullName = fullName;
         this.roles.addAll(roles);
+        if (roles.stream().anyMatch(r -> r.getCode() == RoleCode.STAFF)) staffHotelCode = Hotel.SH;
+    }
+
+    public Hotel getStaffHotelCode() { return staffHotelCode; }
+    public void assignHotel(Hotel hotel) {
+        staffHotelCode = java.util.Objects.requireNonNull(hotel);
     }
 
     public Long getId() { return id; }

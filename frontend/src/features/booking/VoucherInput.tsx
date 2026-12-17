@@ -39,7 +39,7 @@ export function VoucherInput({ booking, disabled, onChange, onBusyChange }: {
 
   return <section className="checkout-voucher" aria-label="Mã giảm giá">
     <h3>Mã giảm giá</h3>
-    <p>Giảm tiếp sau ưu đãi hạng thành viên. Một mã cho mỗi booking; số phải trả thấp nhất là 0₫.</p>
+    <p>Voucher trừ vào tiền phòng sau ưu đãi hạng, sau đó đến buffet sáng nếu có. Mỗi booking dùng một mã, phần dư không hoàn lại.</p>
     {booking.voucherCode ? <div className="voucher-applied"><strong className="voucher-code">{booking.voucherCode}</strong>
       <span>Đã giảm {formatVnd(booking.voucherDiscountAmount ?? 0)}</span>
       <Button variant="secondary" busy={busy} disabled={disabled} onClick={() => void update(true)}>Gỡ mã</Button>

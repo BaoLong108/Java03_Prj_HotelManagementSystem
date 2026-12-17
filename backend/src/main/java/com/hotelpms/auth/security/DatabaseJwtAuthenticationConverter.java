@@ -29,7 +29,9 @@ public class DatabaseJwtAuthenticationConverter implements Converter<Jwt, Abstra
         // Check the current account and roles: disabling an account takes effect immediately.
         var authorities = user.getRoles().stream()
                 .map(role -> new SimpleGrantedAuthority("ROLE_" + role.getCode().name())).toList();
-        return new JwtAuthenticationToken(jwt, authorities, jwt.getSubject());
+        var authentication = new JwtAuthenticationToken(jwt, authorities, jwt.getSubject());
+        if (user.getStaffHotelCode() != null) authentication.setDetails(user.getStaffHotelCode());
+        return authentication;
     }
 
     private OAuth2AuthenticationException invalidToken() {

@@ -1,27 +1,49 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { Alert, Badge, Button, Card, Field, PageHeader, Skeleton } from '../../shared/ui'
 import { Icon } from '../../shared/ui/Icon'
 import { BookingStatusBadge } from '../booking/BookingComponents'
 import { formatDateTime } from '../booking/types'
-import { arrivalLabels } from './arrivalState'
+import { arrivalLabels, earlyDuration } from './arrivalState'
 import { checkInApi } from './checkInApi'
 import type { Arrival, ScanInput } from './checkInApi'
 import { DeskAction } from './DeskAction'
 import { readFrame, readQrFile } from './readQr'
 import './quickCheckIn.css'
 
-type Match = { input: ScanInput; detail: Arrival }
+type Match = { input: ScanInput; detail: Arrival; justConfirmed?: boolean }
 
 export default function QuickCheckInPage() {
   const [match, setMatch] = useState<Match | null>(null)
   const [camera, setCamera] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState<'lookup' | 'confirm' | null>(null)
+  const [busy, setBusy] = useState<'lookup' | 'refresh' | 'confirm' | null>(null)
   const pending = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+
+  const bookingCode = match?.detail.bookingCode
+  const checkedInAt = match?.detail.checkedInAt
+  useEffect(() => {
+    if (bookingCode && (window.innerWidth <= 800 || checkedInAt)) {
+      panel.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    }
+  }, [bookingCode, checkedInAt])
+
+  const resume = useEffectEvent(() => {
+    if (match && match.detail.state !== 'CHECKED_OUT') void lookup(match.input, true)
+  })
+  useEffect(() => {
+    function onVisible() { if (document.visibilityState === 'visible') resume() }
+    function onRestore(event: PageTransitionEvent) { if (event.persisted) resume() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', onRestore)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onRestore)
+    }
+  }, [])
 
   function reset() {
     setError('')
@@ -30,11 +52,12 @@ export default function QuickCheckInPage() {
     setCamera(false)
   }
 
-  async function lookup(source: File | ScanInput) {
+  async function lookup(source: File | ScanInput, refresh = false) {
     if (pending.current) return
     pending.current = true
-    reset()
-    setBusy('lookup')
+    if (refresh) setError('')
+    else reset()
+    setBusy(refresh ? 'refresh' : 'lookup')
     try {
       const input = source instanceof File ? { qrToken: await readQrFile(source) } : source
       if ('qrToken' in input && !/^SH1[.][1-9][0-9]{0,18}[.][A-Za-z0-9_-]{43}$/.test(input.qrToken)) {
@@ -42,26 +65,27 @@ export default function QuickCheckInPage() {
       }
       const detail = await checkInApi.lookup(input)
       setMatch({ input, detail })
-      if (window.innerWidth < 800) panel.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
     } catch (reason) {
-      setError(errorMessage(reason))
+      setMatch(null)
+      setError(reason instanceof Error && reason.name === 'TimeoutError' ? 'Tra cứu quá lâu. Kiểm tra kết nối và quét lại mã.' : errorMessage(reason))
     } finally { pending.current = false; setBusy(null) }
   }
 
-  async function confirm(reason?: string) {
+  async function confirm(reason?: string, earlyReasonCode?: string) {
     if (!match || !['READY', 'EARLY'].includes(match.detail.state) || pending.current) return
     pending.current = true
     setBusy('confirm')
     setError('')
     try {
-      const detail = await checkInApi.confirm(reason ? { ...match.input, reason } : match.input)
-      setMatch({ input: match.input, detail })
+      const detail = await checkInApi.confirm(reason ? { ...match.input, reason, earlyReasonCode } : match.input)
+      setMatch({ input: match.input, detail, justConfirmed: true })
     } catch (reason) {
-      setError(errorMessage(reason))
-      if (reason instanceof ApiError && (reason.status === 409 || reason.code === 'REASON_REQUIRED')) {
+      if (reason instanceof ApiError && (reason.status === 409 || reason.code === 'REASON_REQUIRED' || reason.code?.startsWith('EARLY_'))) {
         const detail = await checkInApi.lookup(match.input).catch(() => null)
         setMatch(detail && { input: match.input, detail })
+        if (detail?.state === 'CHECKED_IN' || detail?.state === 'CHECKED_OUT') return
       } else setMatch(null)
+      setError(reason instanceof Error && reason.name === 'TimeoutError' ? 'Chưa rõ kết quả. Hãy quét lại để kiểm tra trạng thái nhận phòng.' : errorMessage(reason))
     } finally { pending.current = false; setBusy(null) }
   }
 
@@ -102,7 +126,7 @@ export default function QuickCheckInPage() {
       <div className="quick-panel" ref={panel} aria-live="polite">
         {error && <Alert>{error}</Alert>}
         {busy === 'lookup' ? <Card><Skeleton lines={7} /></Card> : match ?
-          <CheckInResult detail={match.detail} busy={!!busy} onConfirm={confirm} onReset={reset} onRefresh={() => void lookup(match.input)} /> :
+          <CheckInResult key={match.detail.bookingCode} detail={match.detail} justConfirmed={match.justConfirmed} busy={!!busy} onConfirm={confirm} onReset={reset} onRefresh={() => void lookup(match.input, true)} /> :
           <Card className="quick-guide">
             <span className="quick-icon"><Icon name="key" size={26} /></span>
             <h2>{camera ? 'Đang chờ quét mã QR' : 'Sẵn sàng đón khách'}</h2>
@@ -160,12 +184,39 @@ function Camera({ onRead, onError }: { onRead: (token: string) => void; onError:
   return <video ref={video} playsInline muted aria-label="Camera đọc mã QR" />
 }
 
-function CheckInResult({ detail, busy, onConfirm, onReset, onRefresh }: {
-  detail: Arrival; busy: boolean; onConfirm: (reason?: string) => void; onReset: () => void; onRefresh: () => void
+function OccupiedRoom({ detail }: { detail: Arrival }) {
+  const [previousCode, setPreviousCode] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    // Today's schedule includes overdue stays. Only the lookup determines eligibility.
+    checkInApi.schedule('', controller.signal).then(schedule => {
+      const previous = schedule.items.find(item => item.roomNumber === detail.roomNumber
+        && item.bookingCode !== detail.bookingCode && item.checkedInAt && !item.checkedOutAt)
+      if (!controller.signal.aborted && previous) setPreviousCode(previous.bookingCode)
+    }).catch(() => { /* Keep the room warning even if the schedule is unavailable. */ })
+    return () => controller.abort()
+  }, [detail])
+
+  return <div>
+    <p>{detail.bookingCode} chưa check-in. Phòng {detail.roomNumber} vẫn đang có khách{previousCode && <> của đặt phòng <strong>{previousCode}</strong></>}.</p>
+    <p>Hãy kiểm tra lịch trả phòng. Khi khách trước đã trả phòng và phòng đã dọn xong, chọn “Cập nhật trạng thái”.</p>
+  </div>
+}
+
+function CheckInResult({ detail, justConfirmed, busy, onConfirm, onReset, onRefresh }: {
+  justConfirmed?: boolean
+  detail: Arrival; busy: boolean; onConfirm: (reason?: string, earlyReasonCode?: string) => void; onReset: () => void; onRefresh: () => void
 }) {
   const { state, paymentStatus } = detail
   const paid = paymentStatus === 'SUCCEEDED'
+  const checkedOut = state === 'CHECKED_OUT'
+  const alreadyUsed = state === 'CHECKED_IN' || checkedOut
   return <Card className="quick-detail">
+    {alreadyUsed && <Alert tone={justConfirmed ? 'success' : 'warning'}>
+      <strong>{justConfirmed ? 'Đã nhận phòng thành công' : checkedOut ? 'Đã check-out' : 'Đã check-in'}</strong>
+      {' · ' + formatDateTime(checkedOut ? detail.checkedOutAt : detail.checkedInAt)}
+      {!justConfirmed && <div>{checkedOut ? 'Khách đã trả phòng. Lượt lưu trú này đã kết thúc.' : 'Khách đã nhận phòng. Không thể check-in lần nữa.'}</div>}
+    </Alert>}
     <div className="card-heading"><div><p className="eyebrow">MÃ ĐẶT PHÒNG</p><h2>{detail.bookingCode}</h2></div>
       <BookingStatusBadge status={detail.bookingStatus} /></div>
     <div className="quick-room">
@@ -173,20 +224,24 @@ function CheckInResult({ detail, busy, onConfirm, onReset, onRefresh }: {
       <div><p>{detail.roomTypeName}</p><strong>Phòng {detail.roomNumber}</strong></div>
     </div>
     <dl className="details-list">
-      <div><dt>Nhận phòng</dt><dd>{formatDateTime(detail.startAt)}</dd></div>
+      <div><dt>Dự kiến nhận</dt><dd>{formatDateTime(detail.startAt)}</dd></div>
+      {detail.checkedInAt && <div><dt>Thực nhận</dt><dd>{formatDateTime(detail.checkedInAt)}
+        {Date.parse(detail.checkedInAt) < Date.parse(detail.startAt) && <small> · Sớm {earlyDuration(detail.startAt, detail.checkedInAt)}</small>}
+      </dd></div>}
       <div><dt>Trả phòng</dt><dd>{formatDateTime(detail.endAt)}</dd></div>
       <div><dt>Thanh toán</dt><dd><Badge tone={paid ? 'success' : 'warning'}>
         {paid ? 'Đã thanh toán' : paymentStatus === 'FAILED' ? 'Thất bại' : 'Chưa thanh toán'}</Badge></dd></div>
     </dl>
-    <Alert tone={state === 'READY' ? 'neutral' : state === 'CHECKED_IN' || state === 'CHECKED_OUT' ? 'success' : 'warning'}>
-      <strong>{arrivalLabels[state]}</strong>{detail.checkedInAt ? ' · ' + formatDateTime(detail.checkedOutAt ?? detail.checkedInAt) :
-        state === 'READY' ? '. Vui lòng đối chiếu giấy tờ của khách trước khi xác nhận.' : ''}
-    </Alert>
+    {!alreadyUsed && <Alert tone={state === 'READY' ? 'neutral' : 'warning'}>
+      <strong>{arrivalLabels[state]}</strong>{state === 'READY' && '. Vui lòng đối chiếu giấy tờ của khách trước khi xác nhận.'}
+      {state === 'OCCUPIED' && <OccupiedRoom key={detail.serverTime} detail={detail} />}
+    </Alert>}
     <div className="quick-actions">
       {(state === 'READY' || state === 'EARLY') && <DeskAction detail={detail} busy={busy} onConfirm={onConfirm} />}
       {(state === 'OCCUPIED' || state === 'CHECKED_IN') &&
         <a className="button button--primary" href="/staff/stays">Mở lịch trả phòng</a>}
-      {['TOO_EARLY', 'UNPAID', 'OCCUPIED', 'BLOCKED'].includes(state) && <Button disabled={busy} onClick={onRefresh}>Cập nhật trạng thái</Button>}
+      {state === 'CLEANING' && <a className="button button--primary" href="/staff/housekeeping">Xem lịch dọn phòng</a>}
+      {['EARLY', 'READY', 'TOO_EARLY', 'UNPAID', 'OCCUPIED', 'BLOCKED', 'CLEANING'].includes(state) && <Button variant="secondary" disabled={busy} onClick={onRefresh}>Cập nhật trạng thái</Button>}
       <Button variant="secondary" disabled={busy} onClick={onReset}><Icon name="qr" />Quét mã khác</Button>
     </div>
   </Card>

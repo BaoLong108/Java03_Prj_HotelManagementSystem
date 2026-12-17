@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class VnpayService {
+    private final FolioPayments folio;
     private final BookingRepository bookings;
     private final PaymentAttemptRepository payments;
     private final VoucherService vouchers;
@@ -31,7 +32,8 @@ public class VnpayService {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(HOTEL_ZONE);
 
     VnpayService(BookingRepository bookings, PaymentAttemptRepository payments, VoucherService vouchers,
-            JdbcTemplate jdbc, VnpayProperties.Settings config) {
+            JdbcTemplate jdbc, VnpayProperties.Settings config, FolioPayments folio) {
+        this.folio = folio;
         this.bookings = bookings; this.payments = payments; this.vouchers = vouchers; this.jdbc = jdbc; this.config = config;
     }
 
@@ -65,19 +67,25 @@ public class VnpayService {
         var payment = payments.saveAndFlush(new PaymentAttempt(booking.getId(), PaymentProvider.VNPAY,
                 key, booking.getPayableAmount()));
         String reference = "PMS" + payment.getId() + UUID.randomUUID().toString().replace("-", "");
-        var fields = new TreeMap<String, String>();
-        fields.put("vnp_Version", "2.1.0"); fields.put("vnp_Command", "pay");
-        fields.put("vnp_TmnCode", config.tmnCode()); fields.put("vnp_Amount", cents(payment.getRequestedAmount()));
-        fields.put("vnp_CurrCode", "VND"); fields.put("vnp_TxnRef", reference);
-        fields.put("vnp_OrderInfo", "Booking " + booking.getBookingCode()); fields.put("vnp_OrderType", "other");
-        fields.put("vnp_Locale", "vn"); fields.put("vnp_ReturnUrl", org.springframework.web.util.UriComponentsBuilder
-                .fromUriString(config.returnUrl()).queryParam("bookingCode", booking.getBookingCode()).build().toUriString());
-        fields.put("vnp_IpAddr", ip); fields.put("vnp_CreateDate", TIME.format(now));
-        fields.put("vnp_ExpireDate", TIME.format(booking.getHoldExpiresAt()));
-        String url = config.paymentUrl() + "?" + VnpaySignature.query(fields) + "&vnp_SecureHash=" + VnpaySignature.sign(fields, config.hashSecret());
+        String url = paymentUrl(config, reference, booking.getBookingCode(), payment.getRequestedAmount(),
+                now, booking.getHoldExpiresAt(), ip, false);
         jdbc.update("INSERT INTO vnpay_checkouts(payment_attempt_id,reference,checkout_url,expires_at) VALUES (?,?,?,?)",
                 payment.getId(), reference, url, Timestamp.from(booking.getHoldExpiresAt()));
         return new Checkout(payment.getId(), booking.getBookingCode(), url, booking.getHoldExpiresAt());
+    }
+
+    static String paymentUrl(VnpayProperties.Settings config, String reference, String code, BigDecimal amount,
+                             Instant now, Instant expires, String ip, boolean services) {
+        var fields = new TreeMap<String, String>();
+        fields.put("vnp_Version", "2.1.0"); fields.put("vnp_Command", "pay");
+        fields.put("vnp_TmnCode", config.tmnCode()); fields.put("vnp_Amount", cents(amount));
+        fields.put("vnp_CurrCode", "VND"); fields.put("vnp_TxnRef", reference);
+        fields.put("vnp_OrderInfo", (services ? "Services " : "Booking ") + code); fields.put("vnp_OrderType", "other");
+        fields.put("vnp_Locale", "vn"); fields.put("vnp_ReturnUrl", org.springframework.web.util.UriComponentsBuilder
+                .fromUriString(config.returnUrl()).queryParam("bookingCode", code).build().toUriString());
+        fields.put("vnp_IpAddr", ip); fields.put("vnp_CreateDate", TIME.format(now));
+        fields.put("vnp_ExpireDate", TIME.format(expires));
+        return config.paymentUrl() + "?" + VnpaySignature.query(fields) + "&vnp_SecureHash=" + VnpaySignature.sign(fields, config.hashSecret());
     }
 
     @Transactional
@@ -87,6 +95,7 @@ public class VnpayService {
                 || !config.tmnCode().equals(fields.get("vnp_TmnCode"))) return reply("97", "Invalid signature");
         // PAY 2.1.0 is VND-only and its standard IPN does not echo the currency.
         if (!"VND".equals(fields.getOrDefault("vnp_CurrCode", "VND"))) return reply("99", "Invalid currency");
+        if (fields.getOrDefault("vnp_TxnRef", "").startsWith("SVC")) return folio.receive(fields);
         var ids = jdbc.queryForList("""
                 SELECT p.booking_id FROM vnpay_checkouts c JOIN payment_attempts p ON p.id=c.payment_attempt_id
                 WHERE c.reference=?
@@ -104,6 +113,7 @@ public class VnpayService {
                 || !fields.getOrDefault("vnp_TransactionStatus", "").matches("[0-9]{2}")) return reply("99", "Invalid transaction");
         boolean success = "00".equals(fields.get("vnp_ResponseCode")) && "00".equals(fields.get("vnp_TransactionStatus"));
         if (success && new java.math.BigInteger(transaction).signum() == 0) return reply("99", "Invalid transaction");
+        if (!transaction.equals("0") && folio.usedTransaction(transaction)) return reply("99", "Transaction already assigned");
         var duplicate = transaction.equals("0") ? java.util.Optional.<PaymentAttempt>empty()
                 : payments.findByProviderAndProviderTransactionId(PaymentProvider.VNPAY, transaction);
         if (duplicate.isPresent() && !duplicate.get().getId().equals(payment.getId())) return reply("99", "Transaction already assigned");
@@ -176,5 +186,5 @@ public class VnpayService {
     private static String cents(BigDecimal amount) { return amount.movePointRight(2).toBigIntegerExact().toString(); }
     private static ApiException notFound() { return new ApiException(HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy booking."); }
     private static ApiException conflict(String code, String message) { return new ApiException(HttpStatus.CONFLICT, code, message); }
-    private static Map<String, String> reply(String code, String message) { return Map.of("RspCode", code, "Message", message); }
+    static Map<String, String> reply(String code, String message) { return Map.of("RspCode", code, "Message", message); }
 }

@@ -36,6 +36,10 @@ public class RoomType extends AuditedEntity {
     @Column(nullable = false, unique = true, length = 30)
     private String code;
 
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "hotel_code", nullable = false, updatable = false, length = 2)
+    private Hotel hotelCode = Hotel.SH;
+
     @NotBlank
     @Size(max = 120)
     @Column(nullable = false, length = 120)
@@ -75,6 +79,12 @@ public class RoomType extends AuditedEntity {
         this.basePricePerNight = basePricePerNight;
     }
 
+    public RoomType(String code, String name, String description, short capacity, BigDecimal price, Hotel hotel) {
+        this(code, name, description, capacity, price);
+        if (hotel != null) this.hotelCode = hotel;
+    }
+
+    public Hotel getHotelCode() { return hotelCode; }
     public Long getId() { return id; }
     public String getCode() { return code; }
     public String getName() { return name; }

@@ -59,9 +59,11 @@ export function StaffPage() {
 
 export function RoomOperationsPage() {
   return <><PageHeader eyebrow="ROOM OPERATIONS" title="Tình trạng phòng" description="Theo dõi phòng vật lý và các khoảng thời gian bị chặn." /><RoomOperations />
-    <section className="operation-availability"><h2>Các nghiệp vụ chưa được hỗ trợ</h2><p className="muted">Các công cụ dưới đây chưa có trong phiên bản khách sạn mini hiện tại.</p><div className="operation-grid">{[
-      ['Check-in / Check-out', 'Chưa có quy trình nhận, trả phòng do nhân viên thực hiện.'], ['Housekeeping', 'Chưa có trạng thái dọn phòng hoặc phân công nhân viên.'], ['Folio & phụ thu', 'Chưa có sổ chi phí, quyết toán hoặc dịch vụ bổ sung.'],
-    ].map(([title, description]) => <div key={title}><span className="outline-label">CHƯA HỖ TRỢ</span><h3>{title}</h3><p>{description}</p></div>)}</div></section>
+    <section className="operation-availability"><h2>Vận hành trong ngày</h2><div className="quick-grid">
+      <Link className="quick-card" to="/staff/stays"><strong>Lịch nhận và trả phòng</strong></Link>
+      <Link className="quick-card" to="/staff/housekeeping"><strong>Dọn phòng</strong></Link>
+      <Link className="quick-card" to="/staff/services"><strong>Dịch vụ và chi phí</strong></Link>
+    </div></section>
   </>
 }
 
@@ -79,6 +81,6 @@ export function AdminPage() {
 export { AdminRoomsPage } from '../rooms/AdminRoomsPage'
 
 export function AdminSettingsPage() {
-  return <><PageHeader eyebrow="SETTINGS" title="Cài đặt khách sạn" description="Cấu hình và quyền truy cập cho nhóm vận hành." /><div className="settings-grid"><Card><h2>Quy tắc lưu trú hiện tại</h2><dl className="details-list"><div><dt>Phạm vi</dt><dd>Một khách sạn</dd></div><div><dt>Giờ đến</dt><dd>12:00</dd></div><div><dt>Giờ đi</dt><dd>10:00</dd></div><div><dt>Múi giờ hiển thị</dt><dd>Việt Nam (UTC+7)</dd></div><div><dt>Thời hạn giữ chỗ</dt><dd>15 phút từ máy chủ</dd></div></dl><p className="small muted">Thông tin tham chiếu theo cấu hình nghiệp vụ. Chưa hỗ trợ thay đổi trên giao diện.</p></Card>
+  return <><PageHeader eyebrow="SETTINGS" title="Cài đặt khách sạn" description="Cấu hình và quyền truy cập cho nhóm vận hành." /><div className="settings-grid"><Card><h2>Quy tắc lưu trú hiện tại</h2><dl className="details-list"><div><dt>Phạm vi</dt><dd>6 khách sạn · 5 điểm đến</dd></div><div><dt>Giờ đến</dt><dd>12:00</dd></div><div><dt>Giờ đi</dt><dd>10:00</dd></div><div><dt>Múi giờ hiển thị</dt><dd>Việt Nam (UTC+7)</dd></div><div><dt>Thời hạn giữ chỗ</dt><dd>15 phút từ máy chủ</dd></div></dl><p className="small muted">Thông tin tham chiếu theo cấu hình nghiệp vụ. Chưa hỗ trợ thay đổi trên giao diện.</p></Card>
     </div><StaffAccountsPanel /></>
 }

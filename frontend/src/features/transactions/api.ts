@@ -40,6 +40,7 @@ export type TransactionDetail = {
   baseAmount: number
   membershipDiscount: number
   voucherDiscount: number
+  buffetAmount?: number
   payableAmount: number
   gatewayVerifiedAt: string | null
   settledAt: string | null

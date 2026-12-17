@@ -15,6 +15,12 @@ import { LoadingState, ToastProvider } from './shared/ui'
 import { BookingTimelinePage } from './features/checkin/BookingTimelinePage'
 import { PaymentReturnPage } from './features/booking/VnpayPayment'
 import { TransactionHistoryPage } from './features/transactions/TransactionHistoryPage'
+import { Reviews } from './features/stay/Reviews'
+
+const HousekeepingPage = lazy(() => import('./features/stay/HousekeepingPage'))
+const ServiceMenu = lazy(() => import('./features/stay/ServiceMenu').then(m => ({ default: m.ServiceMenu })))
+const GuestServicesPage = lazy(() => import('./features/stay/StayServicesPage').then(m => ({ default: m.GuestServicesPage })))
+const DeskServicesPage = lazy(() => import('./features/stay/StayServicesPage').then(m => ({ default: m.DeskServicesPage })))
 
 const AdminPage = lazy(() => import('./features/staff/WorkspacePages').then(m => ({ default: m.AdminPage })))
 const StaffPage = lazy(() => import('./features/staff/WorkspacePages').then(m => ({ default: m.StaffPage })))
@@ -28,6 +34,7 @@ const FloorMapPage = lazy(() => import('./features/staff/floors/FloorMapPage').t
 const RateCalendarPage = lazy(() => import('./features/pricing/RateCalendarPage').then(m => ({ default: m.RateCalendarPage })))
 const AnalyticsPage = lazy(() => import('./features/analytics/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
 const StaySchedulePage = lazy(() => import('./features/checkin/StaySchedulePage'))
+const RoomUsageHistoryPage = lazy(() => import('./features/rooms/RoomUsageHistoryPage'))
 const QuickCheckInPage = lazy(() => import('./features/checkin/QuickCheckInPage'))
 const StaffCheckInPage = lazy(() => import('./features/checkin/StaffCheckInPage').then(m => ({ default: m.StaffCheckInPage })))
 const StaffBookings = lazy(() => import('./features/staff/bookings/DailyBookings').then(m => ({ default: m.StaffBookings })))
@@ -54,6 +61,7 @@ export default function App() {
       <Route path="account/transactions" element={<TransactionHistoryPage />} />
       <Route path="my-bookings" element={<MyBookingsPage />} />
       <Route path="my-bookings/:bookingCode" element={<BookingTimelinePage />} />
+      <Route path="my-bookings/:bookingCode/services" element={<GuestServicesPage />} />
     </Route>
     <Route path="ui-kit" element={<UiKitPage />} />
     <Route path="403" element={<ForbiddenPage />} />
@@ -68,6 +76,8 @@ export default function App() {
       <Route path="staff/rooms" element={<FloorMapPage />} />
       <Route path="staff/room-blocks" element={<RoomOperationsPage />} />
       <Route path="staff/stays" element={<StaySchedulePage />} />
+      <Route path="staff/housekeeping" element={<HousekeepingPage />} />
+      <Route path="staff/services" element={<DeskServicesPage />} />
       <Route path="staff/quick-check-in" element={<QuickCheckInPage />} />
       <Route path="staff/check-in-requests" element={<StaffCheckInPage />} />
       <Route path="staff/support" element={<StaffSupportPage />} />
@@ -75,11 +85,14 @@ export default function App() {
     <Route element={<RequireAuth roles={['ADMIN']} />}>
       <Route path="admin" element={<AdminPage />} />
       <Route path="admin/rooms" element={<AdminRoomsPage />} />
+      <Route path="admin/rooms/usage-history" element={<RoomUsageHistoryPage />} />
       <Route path="admin/rate-calendar" element={<RateCalendarPage />} />
       <Route path="admin/analytics" element={<AnalyticsPage />} />
       <Route path="admin/payment-reconciliation" element={<PaymentReconciliationPage />} />
       <Route path="admin/booking-export" element={<BookingExportPage />} />
       <Route path="admin/members" element={<AdminMembersPage />} />
+      <Route path="admin/service-menu" element={<ServiceMenu />} />
+      <Route path="admin/reviews" element={<Reviews />} />
       <Route path="admin/members/:customerId" element={<CustomerProfilePage />} />
       <Route path="admin/settings" element={<AdminSettingsPage />} />
       <Route path="admin/support/faq" element={<AdminFaqPage />} />

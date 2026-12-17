@@ -13,6 +13,10 @@ import './bookingPortal.css'
 
 export function RoomSearchPage() {
   const [params] = useSearchParams()
+  return <HotelResults key={params.get('hotel') ?? 'SH'} params={params} />
+}
+
+function HotelResults({ params }: { params: URLSearchParams }) {
   const searched = hasStayDates(params)
   const stay = readRequestedStay(params)
   const { user } = useAuth()
@@ -59,7 +63,7 @@ export function RoomSearchPage() {
         {error && <Card><Alert>{error}</Alert><Button onClick={retry}>Thử lại</Button></Card>}
         {!loading && !error && filtered.length === 0 && <Card><h3>Chưa tìm thấy phòng phù hợp</h3><p>Thử đổi lịch nghỉ, số khách hoặc mở rộng bộ lọc.</p><Button variant="secondary" onClick={reset}>Xóa bộ lọc</Button></Card>}
         {!loading && !error && filtered.map(room => {
-          const detailPath = `/rooms/${room.id}${searched ? `?${stayParams(stay)}` : ''}`
+          const detailPath = `/rooms/${room.id}${searched ? `?${stayParams(stay)}` : stay.hotel ? `?hotel=${encodeURIComponent(stay.hotel)}` : ''}`
           const exceedsCapacity = stay.adults + stay.children > room.maxOccupancy
           const status = room.available ? `Còn ${room.availableRoomCount} phòng` : exceedsCapacity ? 'Vượt sức chứa' : 'Còn 0 phòng'
           return <Card key={room.id} className="portal-room-card">

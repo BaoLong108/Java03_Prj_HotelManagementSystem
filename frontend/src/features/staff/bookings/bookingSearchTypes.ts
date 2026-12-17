@@ -12,6 +12,7 @@ export type BookingSearchItem = {
   startAt: string
   endAt: string
   guestCount: number
+  buffet?: { guests: number; dates: string[] }
   holdExpiresAt?: string
   baseAmount: string
   discountRate: string

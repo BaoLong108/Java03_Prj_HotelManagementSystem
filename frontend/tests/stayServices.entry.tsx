@@ -1,0 +1,6 @@
+export { GuestServicesPage, DeskServicesPage } from '../src/features/stay/StayServicesPage'
+export { ServiceMenu } from '../src/features/stay/ServiceMenu'
+export { PaymentReturnPage } from '../src/features/booking/VnpayPayment'
+export { GuestReview, Reviews } from '../src/features/stay/Reviews'
+export { AuthProvider } from '../src/features/auth/AuthProvider'
+export { default as HousekeepingPage } from '../src/features/stay/HousekeepingPage'

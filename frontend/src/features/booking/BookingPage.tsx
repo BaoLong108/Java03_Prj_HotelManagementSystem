@@ -11,12 +11,14 @@ import { displayDate, hasStayDates, hotelToday, nightsBetween, parseRoomTypeId, 
 import type { StaySearch } from '../rooms/search'
 import { useSelectedRoom } from '../rooms/useSelectedRoom'
 import { roomApi } from '../rooms/api'
+import { hotelFor } from '../rooms/hotels'
 import type { RoomTypeResponse } from '../rooms/api'
 import { bookingApi } from './api'
 import { BookingStatusBadge } from './BookingComponents'
 import { formatHoldTime, holdSecondsRemaining } from './hold'
 import { toCheckInIso, toCheckOutIso } from './types'
-import type { BookingResponse, NightlyBreakdown } from './types'
+import type { BookingResponse, NightlyBreakdown, BuffetSelection, BuffetSnapshot } from './types'
+import { BuffetPicker, BuffetSummary } from './BreakfastBuffet'
 import { VnpayPayment } from './VnpayPayment'
 import { VoucherInput } from './VoucherInput'
 import './bookingReview.css'
@@ -55,15 +57,20 @@ function BookingReview({ id, stay, catalog }: { id: number; stay: StaySearch | n
   const navigate = useNavigate()
   const { room, roomError, current, validation, retry } = useSelectedRoom(id, stay)
   const [editing, setEditing] = useState(false)
+  const [buffet, setBuffet] = useState<BuffetSelection | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const inFlight = useRef(false)
   const active = useRef(true)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const quote = current?.quote
+  const breakfast = buffet && quote?.buffetUnitPrice ? {
+    ...buffet, unitPrice: quote.buffetUnitPrice, amount: buffet.guests * buffet.dates.length * quote.buffetUnitPrice,
+  } : null
+  const missingDates = buffet !== null && !breakfast?.dates.length
 
   async function reserve() {
-    if (!stay || !quote?.quoteVersion || !current?.available || !user?.roles.includes('CUSTOMER') || inFlight.current) return
+    if (!stay || !quote?.quoteVersion || !current?.available || !user?.roles.includes('CUSTOMER') || inFlight.current || missingDates) return
     inFlight.current = true
     setBusy(true)
     setFailure('')
@@ -71,6 +78,7 @@ function BookingReview({ id, stay, catalog }: { id: number; stay: StaySearch | n
     query.set('roomTypeId', String(id))
     try {
       const booking = await bookingApi.create({ roomTypeId: id, guestCount: stay.adults + stay.children, quoteVersion: quote.quoteVersion,
+        ...(buffet ? { buffet } : {}),
         startAt: toCheckInIso(stay.arrival), endAt: toCheckOutIso(stay.departure) })
       if (active.current) {
         query.set('bookingCode', booking.bookingCode)
@@ -108,14 +116,17 @@ function BookingReview({ id, stay, catalog }: { id: number; stay: StaySearch | n
                 ? 'Số khách vượt sức chứa của hạng phòng này.' : 'Hạng phòng này đã hết phòng trong khoảng ngày bạn chọn.'} <Link to={catalog}>Xem hạng phòng khác</Link></Alert>
               : <p className="booking-available"><Icon name="check" size={17} /> Còn phòng theo lịch đã chọn</p>)}
           </Card>
+          {stay && !!quote?.buffetUnitPrice && !editing && user?.roles.includes('CUSTOMER') &&
+            <BuffetPicker arrival={stay.arrival} nights={quote.nights} maxGuests={stay.adults + stay.children}
+              unitPrice={quote.buffetUnitPrice} selection={buffet} onChange={setBuffet} busy={busy} />}
         </div>
         <Card className="booking-price-panel"><h2>Tổng tiền kỳ nghỉ</h2>
           {failure ? <Alert>{failure}</Alert> : current?.priceChanged && <Alert tone="warning">Giá vừa thay đổi. Vui lòng xem lại báo giá mới trước khi giữ phòng.</Alert>}
-          {quote ? <><PriceBreakdown price={quote} /><p className="small muted">Giá được chốt khi giữ phòng. Bạn có thể áp dụng voucher sau bước này.</p></>
+          {quote ? <><PriceBreakdown price={{ ...quote, buffet: breakfast, payableAmount: quote.payableAmount + (breakfast?.amount ?? 0) }} /><p className="small muted">Giá được chốt khi giữ phòng. Bạn có thể áp dụng voucher sau bước này.</p></>
             : <p className="muted">Báo giá sẽ hiển thị khi xác nhận còn phòng theo lịch đã chọn.</p>}
           {status === 'unavailable' ? <Button variant="secondary" onClick={retryAuth}>Kiểm tra lại phiên đăng nhập</Button>
             : user?.roles.includes('CUSTOMER')
-            ? <Button busy={busy} disabled={!quote?.quoteVersion || editing} onClick={reserve}>Tiếp tục giữ phòng <Icon name="arrow" size={17} /></Button>
+            ? <Button busy={busy} disabled={!quote?.quoteVersion || editing || missingDates} onClick={reserve}>Tiếp tục giữ phòng <Icon name="arrow" size={17} /></Button>
             : !user && quote && !editing ? <Link className="button button--primary" to="/login" state={{ from: location.pathname + location.search }}>Đăng nhập để giữ phòng</Link>
             : user && <p className="small muted">Dùng tài khoản khách hàng để giữ phòng.</p>}
         </Card>
@@ -217,7 +228,7 @@ function HeldBooking({ code, customerId }: { code: string; customerId: number })
   const splitMatches = Number.isInteger(source.adults) && Number.isInteger(source.children)
     && source.adults >= 1 && source.adults <= 10 && source.children >= 0 && source.children <= 10
     && source.adults + source.children === booking.guestCount
-  const catalog = `/rooms?${stayParams({ arrival, departure, adults: splitMatches ? source.adults : Math.min(10, booking.guestCount),
+  const catalog = `/rooms?${stayParams({ hotel: room?.hotelCode ?? source.hotel, arrival, departure, adults: splitMatches ? source.adults : Math.min(10, booking.guestCount),
     children: splitMatches ? source.children : Math.max(0, booking.guestCount - 10) })}`
   const disabled = busy || syncing || Boolean(failure) || remaining === null || expired
   const zero = booking.payableAmount === 0
@@ -273,7 +284,7 @@ function SelectedRoom({ room }: { room: RoomTypeResponse }) {
   return <Card className="booking-selected-room">
     <div className="booking-selected-photo"><RoomPhoto key={room.coverImageUrl} src={room.coverImageUrl ? apiAssetUrl(room.coverImageUrl) : null}
       alt={`Ảnh bìa ${room.name}`} thumbnail eager /></div>
-    <div><h2>{room.name}</h2>{room.description && <p>{room.description}</p>}<p className="muted">Tối đa {room.maxOccupancy} khách</p>
+    <div><h2>{room.name}</h2><strong>SmartHotel {hotelFor(room.hotelCode).name}</strong><p>{hotelFor(room.hotelCode).address}</p>{room.description && <p>{room.description}</p>}<p className="muted">Tối đa {room.maxOccupancy} khách</p>
       {room.amenities?.length ? <ul className="amenity-list">{room.amenities.map(item => <li key={item}><Icon name="check" size={14} />{item}</li>)}</ul> : null}
     </div>
   </Card>
@@ -289,10 +300,11 @@ function StayDetails({ arrival, departure, guests }: { arrival: string; departur
   </dl>
 }
 
-function PriceBreakdown({ price }: { price: NightlyBreakdown & { baseAmount: number; discountAmount: number; payableAmount: number; voucherDiscountAmount?: number } }) {
+function PriceBreakdown({ price }: { price: NightlyBreakdown & { baseAmount: number; discountAmount: number; payableAmount: number; voucherDiscountAmount?: number; buffet?: BuffetSnapshot | null } }) {
   return <><NightlyPrices price={price} /><dl className="booking-price-lines">
     <div><dt>Tiền phòng trước ưu đãi</dt><dd><PriceDisplay amount={price.baseAmount} /></dd></div>
     <div><dt>Ưu đãi thành viên</dt><dd>{price.discountAmount > 0 ? '−' : ''}<PriceDisplay amount={price.discountAmount} /></dd></div>
+    {!!price.buffet?.dates.length && <BuffetSummary buffet={price.buffet} />}
     <div><dt>Giảm giá voucher</dt><dd>{price.voucherDiscountAmount ? '−' : ''}<PriceDisplay amount={price.voucherDiscountAmount ?? 0} /></dd></div>
     <div className="booking-total"><dt>Tổng tiền cần thanh toán</dt><dd><PriceDisplay amount={price.payableAmount} /></dd></div>
   </dl></>

@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
@@ -58,6 +59,15 @@ public class Booking extends AuditedEntity {
 
     @Column(name = "nightly_rates", columnDefinition = "numeric(15,2)[]", updatable = false)
     private BigDecimal[] nightlyRates;
+
+    @Column(name = "buffet_guests", nullable = false, updatable = false)
+    private short buffetGuests;
+
+    @Column(name = "buffet_dates", columnDefinition = "date[]", nullable = false, updatable = false)
+    private LocalDate[] buffetDates = new LocalDate[0];
+
+    @Column(name = "buffet_unit_price", precision = 15, scale = 2, nullable = false, updatable = false)
+    private BigDecimal buffetUnitPrice = BigDecimal.ZERO;
 
     @Column(name = "discount_rate", nullable = false, precision = 5, scale = 4)
     private BigDecimal discountRate = BigDecimal.ZERO;
@@ -127,20 +137,40 @@ public class Booking extends AuditedEntity {
     public BigDecimal getBasePricePerNight() { return basePricePerNight; }
     public List<BigDecimal> getNightlyRates() { return nightlyRates == null ? List.of() : List.of(nightlyRates); }
 
+    public void captureBuffet(int guests, List<LocalDate> dates, BigDecimal unitPrice) {
+        if (id != null || buffetGuests != 0) throw new IllegalStateException("Booking buffet already locked");
+        buffetGuests = (short) guests;
+        buffetDates = dates.stream().sorted().toArray(LocalDate[]::new);
+        buffetUnitPrice = unitPrice;
+        payableAmount = getBeforeVoucherAmount();
+    }
+
+    public int getBuffetGuests() { return buffetGuests; }
+    public List<LocalDate> getBuffetDates() { return List.of(buffetDates); }
+    public BigDecimal getBuffetUnitPrice() { return buffetUnitPrice; }
+    public BigDecimal getBuffetAmount() {
+        return buffetUnitPrice.multiply(BigDecimal.valueOf((long) buffetGuests * buffetDates.length));
+    }
+    public BigDecimal getBeforeVoucherAmount() { return getAfterMembershipAmount().add(getBuffetAmount()); }
+    // Vouchers cover the room first. Breakfast does not earn points or tier spend.
+    public BigDecimal getRoomPaidAmount() {
+        return getAfterMembershipAmount().subtract(voucherDiscountAmount).max(BigDecimal.ZERO);
+    }
+
     // State transition methods
 
     public void applyVoucher(String code, BigDecimal faceAmount) {
         if (status != BookingStatus.PENDING_PAYMENT) throw new IllegalStateException("Booking is no longer pending");
         voucherCode = Objects.requireNonNull(code);
-        voucherDiscountAmount = getAfterMembershipAmount().min(faceAmount);
-        payableAmount = getAfterMembershipAmount().subtract(voucherDiscountAmount);
+        voucherDiscountAmount = getBeforeVoucherAmount().min(faceAmount);
+        payableAmount = getBeforeVoucherAmount().subtract(voucherDiscountAmount);
     }
 
     public void removeVoucher() {
         if (status != BookingStatus.PENDING_PAYMENT) throw new IllegalStateException("Booking is no longer pending");
         voucherCode = null;
         voucherDiscountAmount = BigDecimal.ZERO;
-        payableAmount = getAfterMembershipAmount();
+        payableAmount = getBeforeVoucherAmount();
     }
 
     public String getVoucherCode() { return voucherCode; }

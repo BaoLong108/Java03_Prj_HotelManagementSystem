@@ -74,6 +74,14 @@ async function manual() {
   await act(async () => main.querySelector('form button').click())
 }
 
+test('a dirty room routes staff to housekeeping and cannot be handed over', async () => {
+  checkInApi.lookup = async () => ({ ...ready, state: 'CLEANING' })
+  await manual()
+  assert.match(main.textContent, /Phòng chưa dọn xong/)
+  assert.ok(main.querySelector('a[href="/staff/housekeeping"]'))
+  assert.equal(button('Xác nhận nhận phòng'), undefined)
+})
+
 test('manual lookup and double click send a single confirmation, show audited success', async () => {
   const calls = []
   checkInApi.lookup = async input => { calls.push(input); return ready }
@@ -89,6 +97,22 @@ test('manual lookup and double click send a single confirmation, show audited su
   assert.doesNotMatch(main.textContent, /Khách thử/)
 })
 
+test('a repeat lookup shows the original desk action first and offers no second confirmation', async () => {
+  for (const [stay, label, time] of [
+    [checked, 'Đã check-in', '13:00'],
+    [{ ...checked, state: 'CHECKED_OUT', checkedOutAt: '2031-02-03T03:00:00Z' }, 'Đã check-out', '10:00'],
+  ]) {
+    checkInApi.lookup = async () => stay
+    await manual()
+    const message = main.querySelector('.quick-detail > :first-child')
+    assert.ok(message.textContent.includes(label))
+    assert.ok(message.textContent.includes(time))
+    assert.equal(button('Xác nhận nhận phòng'), undefined)
+    assert.equal(button('Xác nhận trả phòng'), undefined)
+    await act(async () => button('Quét mã khác').click())
+  }
+})
+
 test('an ineligible booking cannot be confirmed and a conflict refreshes eligibility', async () => {
   let detail = { ...ready, state: 'TOO_EARLY' }
   checkInApi.lookup = async () => detail
@@ -98,7 +122,8 @@ test('an ineligible booking cannot be confirmed and a conflict refreshes eligibi
   detail = ready
   await act(async () => button('Cập nhật trạng thái').click())
   await act(async () => button('Xác nhận nhận phòng').click())
-  assert.match(main.textContent, /Đã nhận phòng/)
+  assert.match(main.textContent, /Đã check-in/)
+  assert.doesNotMatch(main.textContent, /Đã xử lý/)
   assert.equal(button('Xác nhận nhận phòng'), undefined)
 })
 
@@ -110,26 +135,114 @@ async function typeReason(text) {
   })
 }
 
-test('early check-in requires an explicit reason and passes the trimmed value', async () => {
-  checkInApi.lookup = async () => ({ ...ready, state: 'EARLY' })
+test('early check-in requires a category and explanation and shows server time', async () => {
+  checkInApi.lookup = async () => ({ ...ready, state: 'EARLY', serverTime: '2031-02-01T03:30:00Z' })
   let sent
   checkInApi.confirm = async input => { sent = input; return checked }
   await manual()
   const confirm = button('Xác nhận nhận phòng')
   assert.equal(confirm.disabled, true)
+  assert.match(main.querySelector('.desk-guidance').textContent, /Chọn lý do.*10 ký tự/)
   await typeReason('    ')
   assert.equal(confirm.disabled, true)
   await typeReason('  Xe đến sớm  ')
+  assert.equal(confirm.disabled, true)
+  assert.match(main.textContent, /1 giờ 30 phút/)
+  const select = main.querySelector('select')
+  await act(async () => {
+    select.value = 'EARLY_TRANSPORT'
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  await typeReason('ok')
+  assert.equal(confirm.disabled, true)
+  assert.match(main.querySelector('.desk-guidance').textContent, /thêm 8 ký tự/)
+  await typeReason('  Xe đến sớm  ')
   await act(async () => confirm.click())
-  assert.deepEqual(sent, { bookingCode: 'BK-ABC', reason: 'Xe đến sớm' })
+  assert.deepEqual(sent, { bookingCode: 'BK-ABC', earlyReasonCode: 'EARLY_TRANSPORT', reason: 'Xe đến sớm' })
+})
+
+test('returning to the scanner refreshes status, preserves a draft and never submits it', async () => {
+  let detail = { ...ready, state: 'EARLY', serverTime: '2031-02-01T03:30:00Z' }
+  let submissions = 0
+  checkInApi.lookup = async () => detail
+  checkInApi.confirm = async () => { submissions++; return checked }
+  await manual()
+  const select = main.querySelector('select')
+  await act(async () => {
+    select.value = 'EARLY_TRANSPORT'
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  await typeReason('Khách đến từ sân bay')
+  const resume = () => act(async () => {
+    window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await resume()
+  assert.equal(main.querySelector('textarea').value, 'Khách đến từ sân bay')
+  assert.equal(button('Xác nhận nhận phòng').disabled, false)
+  detail = ready
+  await resume()
+  assert.equal(main.querySelector('textarea'), null)
+  assert.equal(button('Xác nhận nhận phòng').disabled, false)
+  detail = checked
+  await resume()
+  assert.match(main.textContent, /Đã check-in/)
+  assert.equal(button('Xác nhận nhận phòng'), undefined)
+  assert.equal(submissions, 0)
 })
 
 test('previous guest blocks check-in, with no override from the scanner', async () => {
   checkInApi.lookup = async () => ({ ...ready, state: 'OCCUPIED' })
+  checkInApi.schedule = async () => ({ items: [
+    { ...checked, bookingCode: 'OTHER-ROOM', roomNumber: '322' },
+    { ...checked, bookingCode: 'ENDED', checkedOutAt: '2031-02-01T07:00:00Z' },
+    { ...checked, bookingCode: 'BK-PREV' },
+    ready,
+  ] })
   await manual()
   assert.match(main.textContent, /Khách trước chưa trả phòng/)
+  assert.match(main.textContent, /BK-PREV/)
+  assert.match(main.textContent, /BK-ABC chưa check-in/)
+  assert.doesNotMatch(main.textContent, /OTHER-ROOM|ENDED/)
   assert.equal(button('Xác nhận nhận phòng'), undefined)
   assert.ok(main.querySelector('a[href="/staff/stays"]'))
+  checkInApi.lookup = async () => checked
+  await act(async () => button('Cập nhật trạng thái').click())
+  assert.match(main.textContent, /Đã check-in/)
+  assert.doesNotMatch(main.textContent, /BK-PREV|Khách trước chưa trả phòng/)
+  assert.equal(button('Xác nhận nhận phòng'), undefined)
+})
+
+test('daily agenda carries overdue rooms forward and records a handover without checking out', async () => {
+  const { MemoryRouter } = await import('react-router-dom')
+  const date = '2031-02-04'
+  const now = '2031-02-04T04:00:01Z'
+  const arrival = { ...ready, roomNumber: '405', bookingCode: 'BK-TODAY', startAt: '2031-02-04T05:00:00Z', endAt: '2031-02-06T03:00:00Z' }
+  let previous = { ...checked, needsDelayReport: true }
+  checkInApi.schedule = async () => ({ date, today: date, now, items: [arrival, previous] })
+  const reports = []
+  let departures = 0
+  checkInApi.checkOut = async () => { departures++ }
+  checkInApi.reportDelay = async (code, reason) => {
+    reports.push([code, reason])
+    previous = { ...previous, needsDelayReport: false, delayReport: { reason, reportedAt: now, reportedBy: 'Ca sáng' } }
+  }
+  await act(async () => root.render(h(MemoryRouter, null, h(StaySchedulePage))))
+  const [arrivals, departuresList] = main.querySelectorAll('.desk-agenda > section')
+  assert.match(arrivals.textContent, /12:00.*405.*BK-TODAY/)
+  assert.match(departuresList.textContent, /321.*BK-ABC/)
+  assert.match(main.querySelector('.desk-reminder').textContent, /hơn 1 tiếng/)
+  await act(async () => button('Giải trình').click())
+  const save = button('Lưu giải trình')
+  await typeReason('   ')
+  assert.equal(save.disabled, true)
+  await typeReason('Khách đang chờ xe')
+  await act(async () => { save.click(); save.click() })
+  assert.deepEqual(reports, [['BK-ABC', 'Khách đang chờ xe']])
+  assert.equal(departures, 0)
+  assert.equal(main.querySelector('.desk-reminder'), null)
+  assert.match(main.querySelector('.desk-note').textContent, /Ca sáng.*Khách đang chờ xe/)
+  assert.ok(button('Trả phòng'))
+  assert.equal(button('Giải trình'), undefined)
 })
 
 test('late checkout from the day schedule requires reason, refreshes and records departure', async () => {

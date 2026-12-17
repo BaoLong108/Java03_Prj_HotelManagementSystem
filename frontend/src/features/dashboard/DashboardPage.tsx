@@ -4,16 +4,16 @@ import { MembershipBenefits } from '../auth/MembershipBenefits'
 import { StaySearchForm } from '../rooms/StaySearchForm'
 import { LinkButton } from '../../shared/ui'
 import { Icon } from '../../shared/ui/Icon'
-import courtyard from '../../assets/hotel-courtyard.webp'
+import { HeroVideo } from './HeroVideo'
 
 export function DashboardPage() {
   const { user } = useAuth()
   return <>
-    <section className="hotel-hero"><img className="hero-image" src={courtyard} alt="Minh họa sân vườn khách sạn với mái vòm đá và mặt nước trong ánh nắng chiều" fetchPriority="high" width="1672" height="941" />
-      <div className="hero-shade" /><div className="hero-copy"><span className="hero-kicker"><i /> YOUR NEXT CHAPTER OF REST</span><h1>Một khoảng nghỉ,<br /><em>thật riêng.</em></h1>
+    <section className="hotel-hero">
+      <HeroVideo />
+      <div className="hero-copy"><span className="hero-kicker"><i /> YOUR NEXT CHAPTER OF REST</span><h1>Một khoảng nghỉ,<br /><em>thật riêng.</em></h1>
         <p>Gác lại những vội vã. Tìm một không gian để<br className="desktop-break" /> chậm lại, kết nối và tận hưởng từng khoảnh khắc.</p>
         <Link className="hero-link" to="/rooms">Khám phá không gian <span><Icon name="arrow" size={20} /></span></Link></div>
-      <div className="hero-caption"><span>THE ART OF A SIMPLE STAY</span><small>Hình ảnh minh họa ý tưởng</small></div>
     </section>
     <div className="home-search-wrap"><StaySearchForm /><p className="search-footnote"><Icon name="info" size={14} />Chọn lịch để xem phòng trống và báo giá từ khách sạn. Nhận phòng 12:00 · Trả phòng 10:00.</p></div>
     <section className="home-section intro-section" id="experience"><div><p className="eyebrow">CHÀO MỪNG ĐẾN HOTEL PMS</p><h2>Không chỉ là nơi ở.<br /><span>Là thời gian cho chính bạn.</span></h2></div><p>Những kỳ nghỉ đáng nhớ bắt đầu từ lựa chọn phù hợp. Khám phá không gian, lên kế hoạch và quản lý hành trình của bạn trong một trải nghiệm liền mạch.</p></section>

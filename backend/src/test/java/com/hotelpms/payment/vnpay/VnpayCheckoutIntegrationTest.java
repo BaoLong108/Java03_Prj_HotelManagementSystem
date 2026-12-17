@@ -70,6 +70,7 @@ class VnpayCheckoutIntegrationTest {
                     id, "vnpay-fixture-" + id + "@test.invalid", "unused", "Payment QA");
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=? ON CONFLICT DO NOTHING", id,
                     id == STAFF ? "STAFF" : "CUSTOMER");
+            if (id == STAFF) jdbc.update("UPDATE app_users SET staff_hotel_code='SH' WHERE id=?", STAFF);
         }
         jdbc.update("INSERT INTO customer_profiles(user_id) VALUES (?) ON CONFLICT DO NOTHING", CUSTOMER);
         jdbc.update("INSERT INTO customer_profiles(user_id) VALUES (?) ON CONFLICT DO NOTHING", OTHER);
@@ -84,7 +85,7 @@ class VnpayCheckoutIntegrationTest {
 
     @AfterEach void cleanFixture() {
         jdbc.update("DELETE FROM payment_attempts WHERE booking_id IN (?,?)", BOOKING, OTHER_BOOKING);
-        jdbc.update("UPDATE bookings SET voucher_code=NULL,voucher_discount_amount=0,payable_amount=base_amount-discount_amount WHERE id=?", BOOKING);
+        jdbc.update("UPDATE bookings SET voucher_code=NULL,voucher_discount_amount=0,payable_amount=base_amount-discount_amount+buffet_amount WHERE id=?", BOOKING);
         jdbc.update("DELETE FROM loyalty_vouchers WHERE customer_id=?", CUSTOMER);
         jdbc.update("DELETE FROM bookings WHERE id IN (?,?)", BOOKING, OTHER_BOOKING);
     }
@@ -129,6 +130,24 @@ class VnpayCheckoutIntegrationTest {
                 .contentType("application/json").content("{\"code\":\"QA1234\"}")).andExpect(status().isOk());
     }
     private int attempts() { return jdbc.queryForObject("SELECT count(*) FROM payment_attempts WHERE booking_id=?", Integer.class, BOOKING); }
+
+    @Test void oneVnpayAttemptCoversRoomAndBreakfastAndPreservesVoucherHistory() throws Exception {
+        jdbc.update("""
+                UPDATE bookings SET buffet_guests=2,buffet_dates=ARRAY[DATE '2060-01-12'],
+                    buffet_unit_price=200000,payable_amount=2650000 WHERE id=?
+                """, BOOKING);
+        voucher(200, 2200000);
+        var fields = callback(checkout("combined-breakfast"), "00", "8930192");
+        assertThat(fields.get("vnp_Amount")).isEqualTo("45000000");
+        assertThat(ipn(fields)).isEqualTo("00");
+        assertThat(ipn(fields)).isEqualTo("02");
+        assertThat(attempts()).isOne();
+        var id = jdbc.queryForObject("SELECT id FROM payment_attempts WHERE booking_id=?", Long.class, BOOKING);
+        mvc.perform(get(HISTORY + "/" + id).header("Authorization", auth(CUSTOMER)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.buffetAmount").value(400000))
+                .andExpect(jsonPath("$.voucherDiscount").value(2200000))
+                .andExpect(jsonPath("$.payableAmount").value(450000));
+    }
 
     @Test void signedCheckoutUsesSnapshotAndConcurrentRequestsShareOneAttempt() throws Exception {
         var left = CompletableFuture.supplyAsync(() -> checkedCheckout("left"));

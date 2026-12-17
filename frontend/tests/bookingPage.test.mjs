@@ -113,6 +113,57 @@ async function enterVoucher(view, value) {
   })
 }
 
+test('breakfast combo excludes arrival, accepts departure and posts only people and selected mornings', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: NOW })
+  let request
+  const view = await mount(t, {
+    quote: async () => ({ guestCount: 2, nights: 2, quoteVersion: 'buffet-review', buffetUnitPrice: 200000,
+      baseAmount: 2000000, discountRate: 0.1, discountAmount: 200000, payableAmount: 1800000 }),
+    create: async body => { request = body; return hold() },
+    getByCode: async () => ({ ...hold(), payableAmount: 2000000, discountAmount: 200000,
+      buffet: { guests: 1, dates: ['2026-12-02'], unitPrice: 200000, amount: 200000 } }),
+  })
+  assert.match(payable(view), /1\.800\.000/)
+  assert.match(view.querySelector('.breakfast-cover img').alt, /buffet sáng/)
+  await click(button(view, 'Thêm buffet'))
+  assert.ok(view.querySelector('.breakfast-cover img').src)
+  const days = [...view.querySelectorAll('.breakfast-days input')]
+  assert.equal(days.length, 2)
+  assert.doesNotMatch(view.querySelector('.breakfast-days').textContent, /30\/11/)
+  assert.match(payable(view), /2\.200\.000/)
+  await click(days[1])
+  assert.match(payable(view), /2\.600\.000/)
+  await click(days[0])
+  await click(days[1])
+  assert.ok(button(view, 'Tiếp tục giữ phòng').disabled)
+  await click(days[1])
+  const count = view.querySelector('.breakfast-count select')
+  assert.equal(count.options.length, 2)
+  await act(async () => {
+    count.value = '1'
+    count.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  assert.match(payable(view), /2\.000\.000/)
+  await click(button(view, 'Tiếp tục giữ phòng'))
+  assert.deepEqual(request.buffet, { guests: 1, dates: ['2026-12-02'] })
+  assert.match(view.querySelector('.breakfast-summary').textContent, /02\/12\/2026/)
+  assert.match(payable(view), /2\.000\.000/)
+})
+
+test('removing breakfast restores the room quote and preserves the original request', async t => {
+  let request
+  const view = await mount(t, {
+    quote: async () => ({ nights: 2, quoteVersion: 'reviewed', buffetUnitPrice: 200000,
+      baseAmount: 2000000, discountAmount: 0, payableAmount: 2000000 }),
+    create: async body => { request = body; return hold() },
+  })
+  await click(button(view, 'Thêm buffet'))
+  await click(button(view, 'Bỏ buffet'))
+  assert.match(payable(view), /2\.000\.000/)
+  await click(button(view, 'Tiếp tục giữ phòng'))
+  assert.equal('buffet' in request, false)
+})
+
 test('availability stays loading until an actual empty response arrives', async t => {
   const pending = deferred()
   const view = await mount(t, { search: () => pending.promise })

@@ -375,6 +375,7 @@ class RbacIntegrationTest {
         Account mixed = registerCustomer();
         jdbc.update("INSERT INTO user_roles (user_id, role_id) SELECT ?, id FROM roles WHERE code = 'STAFF'",
                 mixed.id());
+        jdbc.update("UPDATE app_users SET staff_hotel_code='SH' WHERE id=?", mixed.id());
         Booking booking = booking(customer);
         String path = "/api/v1/bookings/" + booking.getBookingCode();
         mvc.perform(get(path).header("Authorization", "Bearer " + mixed.token())).andExpect(status().isOk());

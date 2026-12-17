@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { apiRequest, errorMessage } from '../../shared/api/client'
 import { Alert, Button, Card, LinkButton, LoadingState, PageHeader } from '../../shared/ui'
 import { BookingStatusBadge } from './BookingComponents'
@@ -49,6 +49,16 @@ export function VnpayPayment({ bookingCode, disabled, onBusyChange }: { bookingC
 }
 
 export function PaymentReturnPage() {
+  const [params] = useSearchParams()
+  const ref = params.get('vnp_TxnRef') ?? ''
+  const code = params.get('bookingCode') ?? /^Services (BK[0-9A-Z-]+)$/.exec(params.get('vnp_OrderInfo') ?? '')?.[1]
+  if (/^SVC[a-f0-9]{32}$/.test(ref) && code && /^BK[0-9A-Z-]+$/.test(code)) {
+    return <Navigate replace to={'/my-bookings/' + code + '/services?return=' + ref} />
+  }
+  return <BookingPaymentResult />
+}
+
+function BookingPaymentResult() {
   const [params] = useSearchParams()
   const code = params.get('bookingCode') ?? /^Booking (BK[0-9A-Z-]+)$/.exec(params.get('vnp_OrderInfo') ?? '')?.[1]
   const reference = params.get('vnp_TxnRef')

@@ -6,6 +6,7 @@ import com.hotelpms.auth.entity.User;
 import com.hotelpms.auth.repository.RoleRepository;
 import com.hotelpms.auth.repository.UserRepository;
 import com.hotelpms.shared.api.ApiException;
+import com.hotelpms.room.entity.Hotel;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +33,7 @@ public class StaffAccounts {
         this.jdbc = jdbc;
     }
 
-    public record Account(long id, String email, String fullName, boolean active) {}
+    public record Account(long id, String email, String fullName, boolean active, Hotel hotelCode) {}
     public record Event(long id, long staffId, String staffEmail, String actorEmail, String action, Instant at) {}
     public record Results<T>(List<T> items, boolean hasNext) {}
 
@@ -55,7 +56,7 @@ public class StaffAccounts {
     }
 
     @Transactional
-    public Account create(String email, String fullName, String password, long actorId) {
+    public Account create(String email, String fullName, String password, Hotel hotelCode, long actorId) {
         String normalizedEmail = email.strip().toLowerCase(Locale.ROOT);
         if (DemoAccountEmails.RESERVED.contains(normalizedEmail)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "RESERVED_STAFF_EMAIL", "Địa chỉ này dành cho tài khoản mẫu.");
@@ -64,7 +65,9 @@ public class StaffAccounts {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email đã được đăng ký");
         }
         var role = roles.findByCode(RoleCode.STAFF).orElseThrow();
-        var staff = users.saveAndFlush(new User(normalizedEmail, passwords.encode(password), fullName.strip(), Set.of(role)));
+        var staff = new User(normalizedEmail, passwords.encode(password), fullName.strip(), Set.of(role));
+        if (hotelCode != null) staff.assignHotel(hotelCode);
+        users.saveAndFlush(staff);
         event(staff, actorId, "CREATED");
         return account(staff);
     }
@@ -88,6 +91,6 @@ public class StaffAccounts {
     }
 
     private static Account account(User user) {
-        return new Account(user.getId(), user.getEmail(), user.getFullName(), user.isActive());
+        return new Account(user.getId(), user.getEmail(), user.getFullName(), user.isActive(), user.getStaffHotelCode());
     }
 }

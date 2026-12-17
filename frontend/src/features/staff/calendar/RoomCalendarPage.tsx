@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useHotelCode } from '../../rooms/hotelView'
 import { useAuth } from '../../auth/AuthProvider'
 import { ApiError, errorMessage } from '../../../shared/api/client'
-import { Alert, Button, Card, EmptyState, LoadingState, PageHeader } from '../../../shared/ui'
+import { Alert, Button, Card, EmptyState, LinkButton, LoadingState, PageHeader } from '../../../shared/ui'
 import { FixtureNotice, USE_FIXTURES } from '../shared/fixtureMode'
 import { addHotelDays, calendarRange, formatHotelTime, hotelDate, isHotelDate } from '../shared/staffTime'
 import { getRoomCalendar } from './roomCalendarApi'
@@ -17,6 +18,7 @@ import { BlockForm, ReleaseBlockButton } from '../blocks/BlockControls'
 type LoadState = { key: string; data?: RoomCalendar; error?: string }
 export function RoomCalendarPage() {
   const { user } = useAuth()
+  const hotelCode = useHotelCode()
   const canReadRooms = Boolean(user?.roles.some(role => role === 'ADMIN' || role === 'STAFF'))
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
@@ -38,7 +40,7 @@ export function RoomCalendarPage() {
     if (!canReadRooms) return
     const controller = new AbortController()
     setState({ key }); setSelection(null)
-    getRoomCalendar({ from, to, roomTypeId }, controller.signal).then(data => {
+    getRoomCalendar({ from, to, roomTypeId, hotelCode }, controller.signal).then(data => {
       if (controller.signal.aborted) return
       setState({ key, data })
       setRoomTypes(previous => {
@@ -52,13 +54,14 @@ export function RoomCalendarPage() {
       setState({ key, error: errorMessage(error) })
     })
     return () => controller.abort()
-  }, [from, to, roomTypeId, key, navigate, canReadRooms])
+  }, [from, to, roomTypeId, key, navigate, canReadRooms, hotelCode])
 
   useEffect(() => { if (selection) details.current?.focus() }, [selection])
 
   function update(date: string, type = rawType) {
     const next = new URLSearchParams(params)
     next.set('from', date)
+    if (hotelCode) next.set('hotel', hotelCode)
     if (type) next.set('roomTypeId', type); else next.delete('roomTypeId')
     setParams(next)
   }
@@ -106,6 +109,8 @@ export function RoomCalendarPage() {
           {selection.entry.createdByName && <div><dt>Người tạo</dt><dd>{selection.entry.createdByName}</dd></div>}</>
           : selection.entry.status === 'PENDING_PAYMENT' && <div><dt>Hạn giữ chỗ</dt><dd>{selection.entry.holdExpiresAt ? formatHotelTime(selection.entry.holdExpiresAt) : 'Máy chủ chưa cung cấp'}</dd></div>}
       </dl>
+      {selection.entry.kind === 'BOOKING' && user?.roles.includes('ADMIN') && !USE_FIXTURES &&
+        <LinkButton to={`/admin/rooms/usage-history?booking=${encodeURIComponent(selection.entry.bookingCode)}`}>Lịch sử sử dụng phòng</LinkButton>}
       {selection.entry.kind === 'BLOCK' && !USE_FIXTURES && <ReleaseBlockButton key={selection.entry.id} id={selection.entry.id} onSuccess={() => { setSelection(null); setReload(n => n + 1) }} />}
     </section>}
     {creating && current.data && <BlockForm rooms={current.data.rooms} date={startDate} onClose={() => setCreating(false)} onSuccess={() => setReload(n => n + 1)} />}

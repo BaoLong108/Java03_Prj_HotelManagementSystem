@@ -1,0 +1,26 @@
+.hotel-hero .hero-image {
+  position: absolute;
+  inset: 0;
+  object-position: 85% 45%;
+  pointer-events: none;
+}
+
+.hotel-hero .hero-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #091d22d9, #0d2125ad 38%, #1222268c 51%, transparent 77%),
+              linear-gradient(0deg, #091b20a3, transparent 42%, transparent 83%, #101b202b);
+}
+
+.hotel-hero .hero-copy { text-shadow: 0 1px 8px #081a2033; }
+
+@media (max-width: 900px) {
+  .hotel-hero .hero-shade {
+    background: linear-gradient(90deg, #081b20c9, #10242691 67%, #10242638),
+                linear-gradient(0deg, #07191c80, transparent 32%, #08181e26 60%, #0d1e2326);
+  }
+}
+@media (max-width: 650px) {
+  .hotel-hero .hero-image { object-position: 76% center; }
+  .hotel-hero .hero-copy h1 { font-size: min(48px, 9.7vw); }
+}

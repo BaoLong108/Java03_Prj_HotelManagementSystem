@@ -34,14 +34,15 @@ public class LoyaltyAwardService {
         var booking = bookings.findByIdForUpdate(bookingId).orElse(null);
         if (booking == null || booking.getStatus() != BookingStatus.COMPLETED
                 || booking.getCompletedAt() == null || booking.getCompletedAt().isAfter(now)
-                || booking.getEndAt().isAfter(now) || awards.existsByBookingId(bookingId)) return false;
+                || awards.existsByBookingId(bookingId)) return false;
+        if (booking.getEndAt().isAfter(now) && !bookings.hasCheckedOutBy(bookingId, now)) return false;
         var payment = payments.findFirstByBookingIdAndStatusOrderByCreatedAtDesc(bookingId, PaymentStatus.SUCCEEDED);
         if (payment.isEmpty() || payment.get().getSucceededAt() == null
                 || payment.get().getSucceededAt().isAfter(now)
                 || payment.get().getRequestedAmount().compareTo(booking.getPayableAmount()) != 0) return false;
 
         var profile = profiles.findByIdForUpdate(booking.getCustomerId()).orElseThrow();
-        var amount = payment.get().getRequestedAmount();
+        var amount = booking.getRoomPaidAmount();
         var tier = rules.calculateTierAfterSpending(profile.getEligibleSpendTotal(), amount);
         long points = rules.calculateEarnedPoints(amount);
         awards.saveAndFlush(new LoyaltyAward(bookingId, booking.getCustomerId(), amount, points, now));

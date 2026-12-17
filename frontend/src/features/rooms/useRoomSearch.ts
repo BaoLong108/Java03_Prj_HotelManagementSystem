@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { bookingApi } from '../booking/api'
 import type { PriceQuote } from '../booking/types'
+import { hotelFor } from './hotels'
 import { roomApi } from './api'
 import type { RoomTypeResponse } from './api'
 import { errorMessage } from '../../shared/api/client'
@@ -28,12 +29,13 @@ export function useRoomSearch(stay: StaySearch, searched: boolean, identity = ''
     const controller = new AbortController()
     const body = { roomTypeId: 0, guestCount: stay.adults + stay.children,
       startAt: `${stay.arrival}T12:00:00+07:00`, endAt: `${stay.departure}T10:00:00+07:00` }
+    const hotel = hotelFor(stay.hotel).code
     const checkAvailability = searched && !validation
-    Promise.all([roomApi.list(controller.signal), checkAvailability ? bookingApi.search(body, controller.signal) : []])
+    Promise.all([roomApi.list(controller.signal, hotel), checkAvailability ? bookingApi.search(body, controller.signal, hotel) : []])
       .then(async ([catalog, available]) => {
         if (controller.signal.aborted) return
         const matches = new Map(available.map(room => [room.id, room]))
-        const rooms = catalog.map<SearchRoom>(room => {
+        const rooms = catalog.filter(room => (room.hotelCode ?? 'SH') === hotel).map<SearchRoom>(room => {
           const match = matches.get(room.id)
           const count = match?.availableRoomCount ?? 0
           return checkAvailability ? { ...room, available: count > 0, availableRoomCount: count } : room
@@ -47,7 +49,7 @@ export function useRoomSearch(stay: StaySearch, searched: boolean, identity = ''
         if (!controller.signal.aborted) setResult({ key, rooms: priced })
       }).catch(error => { if (!controller.signal.aborted) setResult({ key, error: errorMessage(error) }) })
     return () => controller.abort()
-  }, [key, searched, validation, stay.arrival, stay.departure, stay.adults, stay.children])
+  }, [key, searched, validation, stay.hotel, stay.arrival, stay.departure, stay.adults, stay.children])
   const current = result.key === key ? result : { key }
   return { rooms: current.rooms ?? [], loading: !current.rooms && !current.error,
     error: current.error, validation, retry: () => setRetry(value => value + 1) }

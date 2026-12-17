@@ -1,5 +1,10 @@
+.desk-guidance { flex-basis: 100%; color: var(--primary); font-size: .92rem; font-weight: 600; }
 .desk-reason { flex: 1 0 100%; min-width: 0; font-size: .9rem; font-weight: 600; }
-.desk-reason textarea { width: 100%; resize: vertical; border: 1px solid #b4c1bd; border-radius: .55rem; padding: .75rem; font: inherit; font-weight: 400; }
+.early-fields, .early-summary { display: grid; gap: .65rem; min-width: 0; width: 100%; }
+.early-summary { padding: 1rem; border-left: 3px solid #b08139; background: #fff8e8; border-radius: .45rem; gap: .25rem; color: #624619; font-size: .9rem; }
+.early-fields select { width: 100%; min-width: 0; font-size: 1rem; }
+.desk-reason small { color: var(--muted); font-weight: 400; }
+.desk-reason textarea { width: 100%; resize: vertical; border: 1px solid #b4c1bd; border-radius: .55rem; padding: .75rem; font: inherit; font-size: 1rem; font-weight: 400; }
 .quick-page { max-width: 68rem; margin: 0 auto; }
 .quick-grid, .quick-panel, .quick-screen { display: grid; gap: 1rem; min-width: 0; }
 .quick-grid { grid-template-columns: minmax(19rem, 22rem) minmax(0, 1fr); gap: clamp(1.25rem, 3.5vw, 3.5rem); align-items: start; }

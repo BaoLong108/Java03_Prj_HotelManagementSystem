@@ -1,5 +1,7 @@
 package com.hotelpms.booking.checkin;
 
+import com.hotelpms.auth.security.StaffHotel;
+
 import com.hotelpms.booking.entity.BookingStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,7 +22,7 @@ class CheckInRequestRepository {
                 CASE WHEN r.status = 'PENDING' AND (b.status <> 'CONFIRMED' OR b.end_at <= :now)
                     THEN 'INVALIDATED' ELSE r.status END AS effective_status
             FROM check_in_requests r JOIN bookings b ON b.id = r.booking_id
-            JOIN room_types rt ON rt.id = b.room_type_id
+            JOIN room_types rt ON rt.id = b.room_type_id AND rt.hotel_code=COALESCE(:hotel,rt.hotel_code)
             """;
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -72,7 +74,8 @@ class CheckInRequestRepository {
     }
 
     private static MapSqlParameterSource now(Instant now) {
-        return new MapSqlParameterSource("now", now.atOffset(ZoneOffset.UTC));
+        return new MapSqlParameterSource("now", now.atOffset(ZoneOffset.UTC))
+                .addValue("hotel", StaffHotel.current(), java.sql.Types.VARCHAR);
     }
 
     private static CheckInRequest request(ResultSet rs) throws SQLException {

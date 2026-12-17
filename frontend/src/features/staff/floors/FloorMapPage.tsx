@@ -4,6 +4,7 @@ import { Alert, Button, Card, Dialog, EmptyState, Field, LinkButton, PageHeader,
 import { useAuth } from '../../auth/AuthProvider'
 import { bookingStatusLabels } from '../../booking/types'
 import { formatHotelTime, hotelDate } from '../shared/staffTime'
+import { useHotelCode } from '../../rooms/hotelView'
 import { floorApi } from './floorApi'
 import type { FloorOverview, FloorStatus } from './floorApi'
 import './floorMap.css'
@@ -20,6 +21,7 @@ const floorLabel = (floor: number | null) => floor === null ? 'Chưa xác địn
 
 export function FloorMapPage() {
   const { user } = useAuth()
+  const hotelCode = useHotelCode()
   const [data, setData] = useState<FloorOverview | null>(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -34,7 +36,7 @@ export function FloorMapPage() {
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    floorApi.overview(controller.signal).then(result => {
+    floorApi.overview(controller.signal, hotelCode).then(result => {
       if (!controller.signal.aborted) setData(result)
     }).catch(reason => {
       if (!controller.signal.aborted) { setData(null); setError(errorMessage(reason)) }
@@ -42,7 +44,7 @@ export function FloorMapPage() {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [refresh, user?.id])
+  }, [refresh, user?.id, hotelCode])
 
   const rooms = data?.floors.flatMap(floor => floor.rooms) ?? []
   const types = new Map(rooms.map(room => [room.roomTypeId, room.roomTypeName]))

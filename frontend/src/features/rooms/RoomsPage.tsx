@@ -2,7 +2,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { apiAssetUrl } from '../../shared/api/client'
 import { Alert, Button, Card, LinkButton, LoadingState, PageHeader, PriceDisplay } from '../../shared/ui'
 import { ImageGallery } from './RoomCard'
+import { Reviews } from '../stay/Reviews'
 import { NightlyPrices } from '../pricing/CustomerRates'
+import { hotelFor } from './hotels'
 import { RoomSearchPage } from './RoomSearchPage'
 import { StaySearchForm } from './StaySearchForm'
 import { displayDate, hasStayDates, parseRoomTypeId, readRequestedStay, roomBookingPath, stayParams } from './search'
@@ -22,8 +24,9 @@ export function RoomDetailPage() {
 function RoomDetail({ id }: { id: number }) {
   const [params] = useSearchParams()
   const stay = hasStayDates(params) ? readRequestedStay(params) : null
-  const catalog = stay ? `/rooms?${stayParams(stay)}` : '/rooms'
   const { room, roomError, current, validation, retry } = useSelectedRoom(id, stay)
+  const hotel = room?.hotelCode ?? params.get('hotel') ?? undefined
+  const catalog = stay ? `/rooms?${stayParams({ ...stay, hotel })}` : hotel ? `/rooms?hotel=${encodeURIComponent(hotel)}` : '/rooms'
   const quote = current?.quote
   return <><PageHeader title={room?.name ?? 'Chi tiết hạng phòng'} description="Xem ảnh, sức chứa và giá cho kỳ nghỉ của bạn."
     action={<LinkButton to={catalog} variant="secondary">Về danh mục phòng</LinkButton>} />
@@ -33,7 +36,7 @@ function RoomDetail({ id }: { id: number }) {
         <ImageGallery key={room.images?.map(image => `${image.id}:${image.cover}`).join('-')} name={room.name} images={(room.images ?? []).map((image, index) => ({
           src: apiAssetUrl(image.url), cover: image.cover, alt: `${room.name} · ${image.cover ? 'Ảnh bìa' : `Ảnh ${index + 1}`}`,
         }))} />
-        <div className="room-detail-copy"><div><p>{room.description}</p><p>Tối đa {room.maxOccupancy} khách</p>
+        <div className="room-detail-copy"><div><strong>SmartHotel {hotelFor(room.hotelCode).name}</strong><p>{hotelFor(room.hotelCode).address}</p><p>{room.description}</p><p>Tối đa {room.maxOccupancy} khách</p>
           <ul className="amenity-list">{room.amenities?.map(amenity => <li key={amenity}>{amenity}</li>)}</ul>
           <PriceDisplay amount={room.basePricePerNight} suffix="/ đêm · giá cơ bản" /></div></div>
       </Card>
@@ -55,10 +58,11 @@ function RoomDetail({ id }: { id: number }) {
               <div className="detail-price-row"><span>Ưu đãi thành viên</span><PriceDisplay amount={quote.discountAmount} /></div>
               <div className="detail-price-row detail-price-total"><span>Tổng tạm tính</span><PriceDisplay amount={quote.payableAmount} /></div>
               <p className="small muted">Voucher được áp dụng sau khi giữ phòng.</p>
-              <Link className="button button--primary" to={roomBookingPath(id, stay)} state={{ quoteVersion: quote.quoteVersion }}>Đặt ngay</Link>
+              <Link className="button button--primary" to={roomBookingPath(id, { ...stay, hotel })} state={{ quoteVersion: quote.quoteVersion }}>Đặt ngay</Link>
             </>}
         </Card>
       </div>
+      <Reviews typeId={id} />
     </>}
   </>
 }

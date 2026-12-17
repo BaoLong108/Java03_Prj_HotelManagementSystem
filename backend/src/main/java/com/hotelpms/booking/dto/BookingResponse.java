@@ -7,6 +7,7 @@ import com.hotelpms.booking.entity.BookingStatus;
 import com.hotelpms.pricing.dto.NightlyPrice;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -34,8 +35,11 @@ public record BookingResponse(
         BigDecimal afterMembershipAmount,
         BigDecimal basePricePerNight,
         List<NightlyPrice> nightlyRates,
-        boolean nightlyBreakdownTruncated
+        boolean nightlyBreakdownTruncated,
+        Buffet buffet
 ) {
+    public record Buffet(int guests, List<LocalDate> dates, BigDecimal unitPrice, BigDecimal amount) {}
+
     public static BookingResponse from(Booking booking) {
         var rates = booking.getNightlyRates();
         var firstNight = booking.getStartAt().atZone(HOTEL_ZONE).toLocalDate();
@@ -66,7 +70,9 @@ public record BookingResponse(
                 base,
                 IntStream.range(0, rates.size()).mapToObj(i ->
                         NightlyPrice.of(firstNight.plusDays(i), rates.get(i), base)).toList(),
-                !rates.isEmpty() && firstNight.plusDays(rates.size()).isBefore(checkout)
+                !rates.isEmpty() && firstNight.plusDays(rates.size()).isBefore(checkout),
+                booking.getBuffetGuests() == 0 ? null : new Buffet(booking.getBuffetGuests(),
+                        booking.getBuffetDates(), booking.getBuffetUnitPrice(), booking.getBuffetAmount())
         );
     }
 }

@@ -1,4 +1,6 @@
 import { bookingApi } from '../../booking/api'
+import { displayDate } from '../../rooms/search'
+import { useAuth } from '../../auth/AuthProvider'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -13,6 +15,7 @@ import type { BookingSearchResult, SearchMode } from './bookingSearchTypes'
 import './bookingSearch.css'
 
 export function BookingSearchPage() {
+  const { user } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<SearchMode>('bookingCode')
   const [input, setInput] = useState('')
@@ -77,6 +80,7 @@ export function BookingSearchPage() {
           <div><dt>Nhận phòng</dt><dd>{formatHotelTime(item.startAt)}</dd></div>
           <div><dt>Trả phòng</dt><dd>{formatHotelTime(item.endAt)}</dd></div>
           <div><dt>Số khách</dt><dd>{item.guestCount}</dd></div>
+          {item.buffet && <div><dt>Buffet sáng</dt><dd>{item.buffet.guests} người · {item.buffet.dates.map(displayDate).join(', ')}</dd></div>}
           <div><dt>Số tiền phải trả</dt><dd className="booking-payable">{formatVnd(item.payableAmount)}</dd></div>
           {item.status === 'PENDING_PAYMENT' && <div><dt>Hạn giữ chỗ</dt><dd>{item.holdExpiresAt ? formatHotelTime(item.holdExpiresAt) : 'Máy chủ chưa cung cấp'}</dd></div>}
           {item.customer ? <><div><dt>Số điện thoại (đã che)</dt><dd>{item.customer.phoneMasked}</dd></div>
@@ -85,6 +89,8 @@ export function BookingSearchPage() {
         {['CONFIRMED', 'COMPLETED'].includes(item.status) &&
           <Button variant="secondary" onClick={() => bookingApi.downloadConfirmation(item.bookingCode).catch(error => setError(errorMessage(error)))}>Tải PDF xác nhận</Button>}
         <Link className="text-link" to={bookingCalendarLink(item)}>Xem tuần lịch của booking {item.bookingCode} →</Link>
+        {user?.roles.includes('ADMIN') && !USE_FIXTURES &&
+          <Link className="text-link" to={`/admin/rooms/usage-history?scope=chain&booking=${encodeURIComponent(item.bookingCode)}`}>Lịch sử sử dụng phòng →</Link>}
       </article>)}</div>
     </>}
   </div>

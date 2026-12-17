@@ -5,6 +5,7 @@ import { errorMessage } from '../../shared/api/client'
 import { bookingStatusLabels, formatVnd } from '../booking/types'
 import { operationsApi } from './operationsApi'
 import type { ReconciliationItem, StaffAccount, StaffEvent } from './operationsApi'
+import { hotelFor, hotels } from '../rooms/hotels'
 import { formatHotelTime } from './shared/staffTime'
 
 function PageControls({ page, hasNext, change }: {
@@ -57,6 +58,7 @@ export function StaffAccountsPanel() {
     try {
       await operationsApi.createStaff({
         email: String(fields.get('email') ?? '').trim(),
+        hotelCode: String(fields.get('hotelCode')),
         fullName: String(fields.get('fullName') ?? '').trim(),
         password: String(fields.get('password') ?? ''),
       })
@@ -83,20 +85,24 @@ export function StaffAccountsPanel() {
   const result = tab === 'accounts' ? data : events
   return <Card className="table-card">
     <h2>Quản lý nhân viên</h2>
+    <p className="small muted">Mỗi tài khoản Staff chỉ quản lý phòng và kỳ nghỉ tại một khách sạn. Hãy chọn đúng cơ sở trước khi tạo tài khoản.</p>
     <Tabs label="Quản lý nhân viên" items={[{ value: 'accounts', label: 'Tài khoản' }, { value: 'audit', label: 'Nhật ký' }]}
       value={tab} onChange={next => { if (next !== tab && !busy) { setTab(next); refresh(0) } }} />
     {notice && <Alert tone="success">{notice}</Alert>}
     {error && <Alert>{error} <Button variant="ghost" disabled={busy} onClick={() => refresh()}>Tải lại</Button></Alert>}
     {tab === 'accounts' && <form onSubmit={create} className="form-fields">
       <Field label="Họ và tên nhân viên" name="fullName" required maxLength={150} disabled={busy} />
+      <label className="field">Khách sạn phụ trách<select name="hotelCode" required disabled={busy}>
+        {hotels.map(h => <option key={h.code} value={h.code}>{h.city} · {h.name}</option>)}
+      </select></label>
       <Field label="Email nhân viên" name="email" type="email" required maxLength={255} disabled={busy} />
       <Field label="Mật khẩu ban đầu" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} />
       <Button type="submit" busy={busy}>Tạo tài khoản Staff</Button>
     </form>}
     {!error && !result && <LoadingState />}
-    {tab === 'accounts' && data && <DataTable caption="Tài khoản nhân viên" columns={['Nhân viên', 'Email', 'Trạng thái', 'Thao tác']}
+    {tab === 'accounts' && data && <DataTable caption="Tài khoản nhân viên" columns={['Nhân viên', 'Email', 'Khách sạn', 'Trạng thái', 'Thao tác']}
       empty="Chưa có tài khoản nhân viên.">
-      {data.items.length ? data.items.map(account => <tr key={account.id}><td>{account.fullName}</td><td>{account.email}</td>
+      {data.items.length ? data.items.map(account => <tr key={account.id}><td>{account.fullName}</td><td>{account.email}</td><td>{hotelFor(account.hotelCode).name}</td>
         <td><Badge tone={account.active ? 'success' : 'neutral'}>{account.active ? 'Đang hoạt động' : 'Đã khóa'}</Badge></td>
         <td><Button variant="secondary" disabled={busy} onClick={() => void toggle(account)}>{account.active ? 'Khóa' : 'Mở khóa'}</Button></td>
       </tr>) : undefined}
@@ -145,7 +151,7 @@ export function PaymentReconciliationPage() {
     setError('')
     setNotice('')
     try {
-      await operationsApi.resolve(selected.attemptId, note.trim())
+      await operationsApi.resolve(selected.attemptId, note.trim(), selected.reference.startsWith('SVC'))
       setNotice('Đã lưu kết quả đối soát.')
       refresh(0)
     } catch (reason) { setError(errorMessage(reason)) }
@@ -162,8 +168,8 @@ export function PaymentReconciliationPage() {
       {data && <>
         <DataTable caption="Giao dịch cần đối soát" columns={['Booking', 'Mã VNPay', 'Số tiền', 'Nhận IPN', 'Kết quả đối soát']}
           empty="Không có giao dịch trong danh sách này.">
-          {data.items.length ? data.items.map(item => <tr key={item.attemptId}>
-            <td><strong>{item.bookingCode}</strong><div>{bookingStatusLabels[item.bookingStatus] ?? item.bookingStatus}</div></td>
+          {data.items.length ? data.items.map(item => <tr key={item.reference}>
+            <td><strong>{item.bookingCode}</strong><div>{item.reference.startsWith('SVC') ? 'Dịch vụ · ' : ''}{bookingStatusLabels[item.bookingStatus] ?? item.bookingStatus}</div></td>
             <td>{item.gatewayTransactionId ?? '—'}<div className="small muted">{item.reference}</div></td>
             <td>{formatVnd(item.amount)}</td><td>{formatHotelTime(item.receivedAt ?? '')}</td>
             <td>{item.resolvedAt ? <>{item.note}<div className="small muted">{formatHotelTime(item.resolvedAt)} · Admin #{item.resolvedBy}</div></> :
@@ -174,6 +180,7 @@ export function PaymentReconciliationPage() {
       </>}
       {selected && <form className="form-fields" onSubmit={resolve}>
         <h2>Đối soát {selected.bookingCode}</h2>
+        {selected.reference.startsWith('SVC') && <Alert tone="warning">VNPay báo thành công sau khi mở lại sổ. Chỉ lưu sau khi đã xử lý khoản thu này với khách. Thao tác này không tự hoàn tiền.</Alert>}
         <p>Ghi chú được lưu vào nhật ký. Việc hoàn tiền hoặc đổi trạng thái booking cần xử lý theo quy trình riêng.</p>
         <label className="field">Kết quả đối soát<textarea value={note} onChange={event => setNote(event.target.value)}
           required maxLength={600} rows={3} disabled={busy} /></label>

@@ -48,13 +48,14 @@ public record QuoteResponse(
         String appliedTier,
         java.util.List<NightlyPrice> nightlyRates,
         boolean nightlyBreakdownTruncated,
-        String quoteVersion
+        String quoteVersion,
+        BigDecimal buffetUnitPrice
 
 ) {
     public QuoteResponse(Long roomTypeId, long nights, BigDecimal basePricePerNight, BigDecimal baseAmount,
             BigDecimal discountRate, BigDecimal discountAmount, BigDecimal payableAmount, String appliedTier) {
         this(roomTypeId, nights, basePricePerNight, baseAmount, discountRate, discountAmount,
-                payableAmount, appliedTier, java.util.List.of(), false, null);
+                payableAmount, appliedTier, java.util.List.of(), false, null, null);
     }
 
     /**

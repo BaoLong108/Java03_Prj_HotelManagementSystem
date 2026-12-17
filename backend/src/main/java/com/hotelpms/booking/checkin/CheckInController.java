@@ -1,5 +1,6 @@
 package com.hotelpms.booking.checkin;
 
+import com.hotelpms.payment.mail.ConfirmationMailQueue;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,7 +18,10 @@ class CheckInController {
     private final CheckInService checkIns;
     private final BookingTimelineService timelines;
 
-    CheckInController(CheckInService checkIns, BookingTimelineService timelines) {
+    private final ConfirmationMailQueue mail;
+
+    CheckInController(CheckInService checkIns, BookingTimelineService timelines, ConfirmationMailQueue mail) {
+        this.mail = mail;
         this.checkIns = checkIns;
         this.timelines = timelines;
     }
@@ -25,6 +29,13 @@ class CheckInController {
     @GetMapping("/api/v1/bookings/{code}/timeline")
     BookingTimelineService.Timeline timeline(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
         return timelines.get(code, Long.parseLong(jwt.getSubject()));
+    }
+
+    @PostMapping("/api/v1/bookings/{code}/confirmation-email")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    java.util.Map<String, String> requestEmail(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
+        mail.request(code, Long.parseLong(jwt.getSubject()));
+        return java.util.Map.of("status", "PENDING");
     }
 
     @PostMapping("/api/v1/bookings/{code}/check-in-requests")
