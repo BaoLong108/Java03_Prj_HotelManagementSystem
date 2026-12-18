@@ -28,8 +28,10 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestContext;
 import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.AbstractTestExecutionListener;
+import org.springframework.transaction.annotation.Transactional;
 
 @ActiveProfiles("dev")
+@Transactional
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestExecutionListeners(listeners = BookingRepositoryTest.PostgresCleanupListener.class,
@@ -86,28 +88,21 @@ class BookingRepositoryTest {
                 .orElseThrow(() -> new IllegalStateException("Demo customer profile not found"));
         this.customerId = profile.getUserId();
 
-        // Seed room_types and physical_rooms for test
-        this.roomTypeId = 1L;
-        this.physicalRoomId101 = 101L;
-        this.physicalRoomId102 = 102L;
+        // Seeded hotel inventory may already occupy any fixed room ID on the shared CI database.
+        roomTypeId = jdbcTemplate.queryForObject("""
+            INSERT INTO room_types (code, name, description, max_occupancy, base_price_per_night)
+            VALUES ('TEST_DLX', 'Test Deluxe', 'Room for integration test', 2, 1200000.00)
+            RETURNING id
+        """, Long.class);
+        physicalRoomId101 = createRoom("P101");
+        physicalRoomId102 = createRoom("P102");
+    }
 
-        jdbcTemplate.update("""
-            INSERT INTO room_types (id, code, name, description, max_occupancy, base_price_per_night)
-            VALUES (?, 'TEST_DLX', 'Test Deluxe', 'Room for integration test', 2, 1200000.00)
-            ON CONFLICT (id) DO UPDATE SET base_price_per_night = 1200000.00
-        """, roomTypeId);
-
-        jdbcTemplate.update("""
-            INSERT INTO physical_rooms (id, room_type_id, room_number, floor_number)
-            VALUES (?, ?, 'P101', 1)
-            ON CONFLICT (id) DO UPDATE SET room_number = 'P101'
-        """, physicalRoomId101, roomTypeId);
-
-        jdbcTemplate.update("""
-            INSERT INTO physical_rooms (id, room_type_id, room_number, floor_number)
-            VALUES (?, ?, 'P102', 1)
-            ON CONFLICT (id) DO UPDATE SET room_number = 'P102'
-        """, physicalRoomId102, roomTypeId);
+    private Long createRoom(String number) {
+        return jdbcTemplate.queryForObject("""
+            INSERT INTO physical_rooms (room_type_id, room_number, floor_number)
+            VALUES (?, ?, 1) RETURNING id
+        """, Long.class, roomTypeId, number);
     }
 
     @Test
