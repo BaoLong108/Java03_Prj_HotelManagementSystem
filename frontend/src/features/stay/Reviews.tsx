@@ -69,7 +69,7 @@ export function Reviews({ typeId }: { typeId?: number }) {
   return <section className="stay-stack stay-reviews">
     {typeId ? <div className="stay-row"><h2>Đánh giá từ khách đã lưu trú</h2>
       {!!data?.count && <strong>{data.average.toFixed(1)} / 5 · {data.count} đánh giá</strong>}</div> :
-      <PageHeader title="Đánh giá của khách" eyebrow="Quản trị" description="Phản hồi công khai hoặc ẩn đánh giá vi phạm cùng ảnh đính kèm."
+      <PageHeader title="Đánh giá của khách" eyebrow="Chăm sóc khách hàng" description="Phản hồi công khai hoặc ẩn đánh giá vi phạm cùng ảnh đính kèm."
         action={<Button variant="secondary" onClick={refresh}>Tải lại</Button>} />}
     {error && !selected && <Alert>{error} <Button variant="ghost" onClick={refresh}>Thử lại</Button></Alert>}
     {!data && !error && <Skeleton lines={3} />}

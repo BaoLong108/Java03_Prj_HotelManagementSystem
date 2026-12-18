@@ -21,10 +21,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("""
             select u from User u join u.roles r
-            where r.code = :role and size(u.roles) = 1 and lower(u.email) not in :reservedEmails
+            where r.code in :roles and size(u.roles) = 1 and lower(u.email) not in :reservedEmails
             order by u.id desc
             """)
-    Slice<User> listSingleRoleAccounts(@Param("role") RoleCode role,
+    Slice<User> listSingleRoleAccounts(@Param("roles") Set<RoleCode> roles,
             @Param("reservedEmails") Set<String> reservedEmails, Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

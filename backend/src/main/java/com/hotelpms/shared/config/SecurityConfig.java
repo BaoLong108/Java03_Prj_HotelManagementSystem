@@ -41,14 +41,17 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/support/socket", "/api/v1/support/status").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/support/ai/message").permitAll()
                         .requestMatchers("/api/v1/support/conversations/**").hasRole("CUSTOMER")
-                        .requestMatchers("/api/v1/staff/support/**").hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers("/api/v1/staff/support/**").hasAnyRole("CSKH", "ADMIN")
                         .requestMatchers("/api/v1/admin/support/**", "/api/v1/admin/staff/**",
                                 "/api/v1/admin/staff", "/api/v1/admin/payment-reconciliation/**",
                                 "/api/v1/admin/payment-reconciliation").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/staff/dashboard").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers("/api/v1/staff/housekeeping/**", "/api/v1/staff/operations/**").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers("/api/v1/bookings/{code}/folio/**", "/api/v1/bookings/{code}/review").hasRole("CUSTOMER")
-                        .requestMatchers("/api/v1/admin/service-menu/**", "/api/v1/admin/reviews/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/service-menu/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/reviews").hasAnyRole("CSKH", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/reviews/{id}/reply",
+                                "/api/v1/admin/reviews/{id}/visibility").hasAnyRole("CSKH", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/folio/{code}/{id}/release").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/rooms/{id}/reviews", "/api/v1/reviews/{id}/photos/{index}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn").permitAll()

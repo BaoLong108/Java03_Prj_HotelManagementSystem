@@ -17,10 +17,10 @@ class EmbeddedPostgresConfigTest {
                 assertThat(result.getString(1)).isEqualTo("hotel_pms");
             }
             var flyway = Flyway.configure().dataSource(datasource).load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(23);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(24);
             flyway.validate();
             assertThat(flyway.info().applied()).extracting(migration -> migration.getVersion().getVersion())
-                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23");
+                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24");
             try (var connection = datasource.getConnection(); var statement = connection.createStatement();
                  var rows = statement.executeQuery("""
                          SELECT regexp_replace(t.code, '^.._', ''), count(DISTINCT t.hotel_code),

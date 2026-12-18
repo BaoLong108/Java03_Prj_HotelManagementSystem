@@ -38,13 +38,15 @@ export function StaffPage() {
     { key: 'activeHolds', label: 'Giữ phòng còn hiệu lực', icon: 'clock', hint: 'Booking đang chờ thanh toán' },
     { key: 'pendingCheckIns', label: 'Yêu cầu nhận phòng', icon: 'key', hint: 'Đang chờ xử lý' },
     { key: 'blockedRooms', label: 'Phòng đang chặn', icon: 'bed', hint: 'Lịch chặn đang có hiệu lực' },
-    { key: 'waitingConversations', label: 'Khách đang chờ hỗ trợ', icon: 'users', hint: 'Chưa có nhân viên nhận' },
   ]
+  if (user?.roles.includes('ADMIN') && dashboard?.waitingConversations != null) {
+    stats.push({ key: 'waitingConversations', label: 'Khách đang chờ hỗ trợ', icon: 'users', hint: 'Đang chờ CSKH tiếp nhận' })
+  }
   return <><PageHeader eyebrow="PROPERTY OVERVIEW" title={`Chào ${user?.fullName.split(' ').at(-1) ?? 'bạn'}, một ngày làm việc mới.`} description="Tổng quan khách sạn và lối tắt đến những công việc hằng ngày." action={<span className="today-label"><Icon name="calendar" size={16} />{displayDate(dashboard?.date ?? hotelToday())}</span>} />
     {error ? <Alert>{error} <Button variant="ghost" onClick={() => { setError(''); setReload(value => value + 1) }}>Tải lại</Button></Alert>
       : dashboard ? <div className="stats-grid">{stats.map(stat => <Card className="stat-card" key={stat.key}>
         <div><span>{stat.label}</span><Icon name={stat.icon} size={18} /></div>
-        <strong>{dashboard[stat.key].toLocaleString('vi-VN')}</strong><p>{stat.hint}</p>
+        <strong>{dashboard[stat.key]?.toLocaleString('vi-VN')}</strong><p>{stat.hint}</p>
       </Card>)}</div> : <LoadingState message="Đang tải số liệu vận hành…" />}
     <ServiceStatus />
     <div className="section-heading"><h2>Công việc thường dùng</h2></div><div className="quick-grid">{[
@@ -52,7 +54,6 @@ export function StaffPage() {
       { to: '/staff/calendar', title: 'Lịch phòng', description: 'Xem lịch theo ngày và tuần', icon: 'clock' as const },
       { to: '/staff/rooms', title: 'Sơ đồ tầng', description: 'Theo dõi phân phòng và lịch chặn', icon: 'bed' as const },
       { to: '/staff/check-in-requests', title: 'Yêu cầu nhận phòng', description: 'Chuẩn bị đón khách theo giờ đến dự kiến', icon: 'key' as const },
-      { to: '/staff/support', title: 'Hỗ trợ khách hàng', description: 'Nhận và trả lời hội thoại đang chờ', icon: 'users' as const },
     ].map((item) => <Link className="quick-card" to={item.to} key={item.to}><span className="small-icon"><Icon name={item.icon} /></span><div><h3>{item.title}</h3><p>{item.description}</p></div><Icon name="arrow" size={17} /></Link>)}</div>
   </>
 }

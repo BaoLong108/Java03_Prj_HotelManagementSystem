@@ -81,6 +81,11 @@ test('role navigation covers CUSTOMER, STAFF, ADMIN and multi-role accounts', ()
   }
   assert.equal(navigation.loginDestination(['CUSTOMER'], '/staff/calendar'), '/403')
   assert.equal(navigation.loginDestination(['STAFF'], '/admin'), '/403')
+  assert.equal(navigation.loginDestination(['STAFF'], '/staff/support'), '/403')
+  assert.equal(navigation.loginDestination(['CSKH']), '/staff/support')
+  assert.equal(navigation.loginDestination(['CSKH'], '/staff/quick-check-in'), '/staff/support')
+  assert.equal(navigation.loginDestination(['CSKH'], '/admin/reviews'), '/admin/reviews')
+  assert.equal(navigation.loginDestination(['CSKH'], '/admin/staff'), '/403')
   assert.equal(navigation.loginDestination(['ADMIN'], '/admin'), '/admin')
 })
 test('return path rejects off-site, protocol-relative, backslash, auth and control paths', () => {

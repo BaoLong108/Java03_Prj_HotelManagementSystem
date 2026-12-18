@@ -176,7 +176,7 @@ test('guest booking and Staff handoff ask for login without creating private rec
   await click(byButton(view, 'Hỗ trợ'))
   await click(byButton(view, 'Kiểm tra đơn đặt phòng'))
   assert.equal(view.querySelector('.support-panel a[href="/login"]').textContent, 'Đăng nhập để xem booking')
-  await click(byButton(view, 'Gặp nhân viên'))
+  await click(byButton(view, 'Gặp nhân viên CSKH'))
   assert.equal(view.querySelector('.support-panel a[href="/login"]').textContent, 'Đăng nhập để gặp nhân viên')
   await click(view.querySelector('.support-panel a[href="/login"]'))
   assert.equal(view.querySelector('.support-panel'), null)
@@ -226,7 +226,7 @@ test('authenticated customer hands off and queues text while Staff is offline', 
   supportApi.send = async (_role, _id, body) => { saved = { ...message, content: body.content }; return saved }
   const view = await mount(t, h(CustomerSupportWidget), ['CUSTOMER'])
   await click(byButton(view, 'Hỗ trợ'))
-  await click(byButton(view, 'Gặp nhân viên'))
+  await click(byButton(view, 'Gặp nhân viên CSKH'))
   assert.match(view.textContent, /Hiện chưa có nhân viên trực tuyến/)
   await change(view.querySelector('textarea'), 'Tin nhắn lưu trong hàng chờ')
   await click(byButton(view, 'Gửi'))
@@ -240,7 +240,7 @@ test('Staff inbox claims a pending thread and enables the reply composer', async
   supportApi.messages = async (_role, _id, cursor) => !cursor && thread.assignedToMe ? [message] : []
   supportApi.read = async () => {}
   supportApi.claim = async () => { thread = active; return thread }
-  const view = await mount(t, h(StaffSupportPage), ['STAFF'])
+  const view = await mount(t, h(StaffSupportPage), ['CSKH'])
   assert.match(view.textContent, /1 tin nhắn chưa đọc/)
   await click(view.querySelector('.support-thread-list button'))
   assert.equal(view.querySelector('textarea'), null)
@@ -278,7 +278,7 @@ test('socket reconnect uses the last displayed ID and deduplicates recovered mes
     if (recovered && cursor === '?after=4') return [message, { ...message, id: 5, content: 'Đến trong lúc offline' }]
     return []
   }
-  const view = await mount(t, h(StaffSupportPage), ['STAFF'])
+  const view = await mount(t, h(StaffSupportPage), ['CSKH'])
   await act(async () => { sockets[0].onopen(); sockets[0].frame('ready') })
   assert.equal(sockets[0].sent[0].type, 'auth')
   assert.equal(new URL(sockets[0].url).search, '')

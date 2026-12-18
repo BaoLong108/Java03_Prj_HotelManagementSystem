@@ -80,7 +80,10 @@ export default function App() {
       <Route path="staff/services" element={<DeskServicesPage />} />
       <Route path="staff/quick-check-in" element={<QuickCheckInPage />} />
       <Route path="staff/check-in-requests" element={<StaffCheckInPage />} />
+    </Route>
+    <Route element={<RequireAuth roles={['CSKH', 'ADMIN']} />}>
       <Route path="staff/support" element={<StaffSupportPage />} />
+      <Route path="admin/reviews" element={<Reviews />} />
     </Route>
     <Route element={<RequireAuth roles={['ADMIN']} />}>
       <Route path="admin" element={<AdminPage />} />
@@ -92,7 +95,6 @@ export default function App() {
       <Route path="admin/booking-export" element={<BookingExportPage />} />
       <Route path="admin/members" element={<AdminMembersPage />} />
       <Route path="admin/service-menu" element={<ServiceMenu />} />
-      <Route path="admin/reviews" element={<Reviews />} />
       <Route path="admin/members/:customerId" element={<CustomerProfilePage />} />
       <Route path="admin/settings" element={<AdminSettingsPage />} />
       <Route path="admin/support/faq" element={<AdminFaqPage />} />

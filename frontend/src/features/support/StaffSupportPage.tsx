@@ -54,7 +54,7 @@ export function StaffSupportPage() {
   }
 
   return <>
-    <PageHeader title="Hỗ trợ khách hàng" description="Nhận yêu cầu, trả lời khách và theo dõi lịch sử."
+    <PageHeader title="Hỗ trợ khách hàng" eyebrow="CSKH · Toàn chuỗi" description="Nhận yêu cầu, trả lời khách và theo dõi lịch sử."
       action={<Badge tone={socket.connected ? 'success' : 'warning'}>{socket.connected ? 'Đang trực tuyến' : 'Đang kết nối lại'}</Badge>} />
     {error && <Alert>{error}</Alert>}
     {data.error && <Alert>{data.error} <button onClick={() => void data.update()}>Thử lại</button></Alert>}

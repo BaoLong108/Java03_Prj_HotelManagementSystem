@@ -119,16 +119,17 @@ test('analytics formats authoritative values and reloads all charts on date and 
   assert.match(view.textContent, /Xu hướng thanh toán VNPay Sandbox/)
 })
 
-test('staff dashboard renders server counts including zero and waiting conversations', async t => {
+test('front desk renders room counts including zero without a chat queue or shortcut', async t => {
   operationsApi.dashboard = async () => ({
     date: '2026-11-10', arrivals: 2, departures: 0, activeHolds: 3, pendingCheckIns: 1, blockedRooms: 4, waitingConversations: 5,
   })
   const view = await mount(t, StaffPage, '/staff', 'STAFF')
   const cards = [...view.querySelectorAll('.stat-card')]
-  assert.equal(cards.length, 6)
+  assert.equal(cards.length, 5)
   assert.match(cards[0].textContent, /Đến hôm nay2/)
   assert.match(cards[1].textContent, /Đi hôm nay0/)
-  assert.match(cards[5].textContent, /Khách đang chờ hỗ trợ5/)
+  assert.doesNotMatch(view.textContent, /Khách đang chờ hỗ trợ/)
+  assert.equal(view.querySelector('a[href="/staff/support"]'), null)
 })
 
 test('staff accounts reflect the server result and show the audit actor', async t => {

@@ -64,7 +64,7 @@ export function SupportMessages({ messages, staff = false, older, onOlder, onNav
     {!messages.length && welcome && <p className="support-welcome">{welcome}</p>}
     {messages.map(message => <article key={message.id} className={`support-message${(staff ? message.sender === 'STAFF' : message.sender === 'CUSTOMER') ? ' support-message--own' : ''}`}>
       <header><strong>{message.sender === 'AI' ? sourceLabels[message.details?.source ?? 'HOTEL_PMS'] :
-        message.sender === 'STAFF' ? 'Nhân viên' : staff ? 'Khách hàng' : 'Bạn'}</strong>
+        message.sender === 'STAFF' ? 'CSKH' : staff ? 'Khách hàng' : 'Bạn'}</strong>
         <time dateTime={message.createdAt}>{formatDateTime(message.createdAt)}</time></header>
       <p>{message.content}</p>
       {message.details && <AnswerDetails answer={message.details} onNavigate={onNavigate} onLogin={onLogin} />}

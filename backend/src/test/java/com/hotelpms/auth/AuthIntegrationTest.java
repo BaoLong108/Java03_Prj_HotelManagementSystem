@@ -113,7 +113,7 @@ class AuthIntegrationTest {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success AND version IN ('1','10','12','13','14')", String.class))
                 .containsExactlyInAnyOrder("1", "10", "12", "13", "14");
         assertThat(roles.findAll()).extracting(role -> role.getCode())
-                .containsExactlyInAnyOrder(RoleCode.CUSTOMER, RoleCode.STAFF, RoleCode.ADMIN);
+                .containsExactlyInAnyOrder(RoleCode.CUSTOMER, RoleCode.STAFF, RoleCode.ADMIN, RoleCode.CSKH);
         HttpResponse<String> health = get("/actuator/health", null);
         assertThat(health.statusCode()).isEqualTo(200);
         assertThat(tree(health).path("status").asText()).isEqualTo("UP");
@@ -124,7 +124,7 @@ class AuthIntegrationTest {
         long before = users.count();
         seeder.run(new DefaultApplicationArguments());
         assertThat(users.count()).isEqualTo(before);
-        for (String kind : List.of("customer", "staff", "admin")) {
+        for (String kind : List.of("customer", "staff", "admin", "cskh")) {
             User user = users.findByEmailIgnoreCase(kind + "@hotel-pms.test").orElseThrow();
             assertThat(user.getPasswordHash()).startsWith("$2a$12$").isNotEqualTo(PASSWORD);
             assertThat(passwords.matches(PASSWORD, user.getPasswordHash())).isTrue();

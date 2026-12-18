@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StaffAccounts {
     private static final int PAGE_SIZE = 25;
+    private static final Set<RoleCode> MANAGED_ROLES = Set.of(RoleCode.STAFF, RoleCode.CSKH);
     private final UserRepository users;
     private final RoleRepository roles;
     private final PasswordEncoder passwords;
@@ -33,13 +34,13 @@ public class StaffAccounts {
         this.jdbc = jdbc;
     }
 
-    public record Account(long id, String email, String fullName, boolean active, Hotel hotelCode) {}
+    public record Account(long id, String email, String fullName, boolean active, Hotel hotelCode, RoleCode role) {}
     public record Event(long id, long staffId, String staffEmail, String actorEmail, String action, Instant at) {}
     public record Results<T>(List<T> items, boolean hasNext) {}
 
     @Transactional(readOnly = true)
     public Results<Account> list(int page) {
-        var staff = users.listSingleRoleAccounts(RoleCode.STAFF, DemoAccountEmails.RESERVED, PageRequest.of(page, PAGE_SIZE));
+        var staff = users.listSingleRoleAccounts(MANAGED_ROLES, DemoAccountEmails.RESERVED, PageRequest.of(page, PAGE_SIZE));
         return new Results<>(staff.getContent().stream().map(StaffAccounts::account).toList(), staff.hasNext());
     }
 
@@ -56,7 +57,11 @@ public class StaffAccounts {
     }
 
     @Transactional
-    public Account create(String email, String fullName, String password, Hotel hotelCode, long actorId) {
+    public Account create(String email, String fullName, String password, Hotel hotelCode, RoleCode requestedRole, long actorId) {
+        RoleCode code = requestedRole == null ? RoleCode.STAFF : requestedRole;
+        if (!MANAGED_ROLES.contains(code) || (code == RoleCode.CSKH && hotelCode != null)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STAFF_ROLE", "Vai trò hoặc cơ sở phụ trách không hợp lệ.");
+        }
         String normalizedEmail = email.strip().toLowerCase(Locale.ROOT);
         if (DemoAccountEmails.RESERVED.contains(normalizedEmail)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "RESERVED_STAFF_EMAIL", "Địa chỉ này dành cho tài khoản mẫu.");
@@ -64,7 +69,7 @@ public class StaffAccounts {
         if (users.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email đã được đăng ký");
         }
-        var role = roles.findByCode(RoleCode.STAFF).orElseThrow();
+        var role = roles.findByCode(code).orElseThrow();
         var staff = new User(normalizedEmail, passwords.encode(password), fullName.strip(), Set.of(role));
         if (hotelCode != null) staff.assignHotel(hotelCode);
         users.saveAndFlush(staff);
@@ -76,10 +81,17 @@ public class StaffAccounts {
     public Account setActive(long id, boolean active, long actorId) {
         var staff = users.lockAccount(id)
                 .filter(user -> !DemoAccountEmails.RESERVED.contains(user.getEmail().toLowerCase(Locale.ROOT)))
-                .filter(user -> user.getRoles().size() == 1 && user.getRoles().iterator().next().getCode() == RoleCode.STAFF)
+                .filter(user -> user.getRoles().size() == 1 && MANAGED_ROLES.contains(user.getRoles().iterator().next().getCode()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "STAFF_NOT_FOUND", "Không tìm thấy tài khoản nhân viên"));
         if (staff.isActive() != active) {
             staff.setActive(active);
+            if (!active && staff.getRoles().iterator().next().getCode() == RoleCode.CSKH) {
+                jdbc.update("""
+                    UPDATE support_conversations SET status='WAITING_STAFF', assigned_staff_id=NULL,
+                        accepted_at=NULL, staff_read_id=0, updated_at=now()
+                    WHERE assigned_staff_id=? AND status='STAFF_ACTIVE'
+                    """, id);
+            }
             event(staff, actorId, active ? "UNLOCKED" : "LOCKED");
         }
         return account(staff);
@@ -91,6 +103,7 @@ public class StaffAccounts {
     }
 
     private static Account account(User user) {
-        return new Account(user.getId(), user.getEmail(), user.getFullName(), user.isActive(), user.getStaffHotelCode());
+        return new Account(user.getId(), user.getEmail(), user.getFullName(), user.isActive(), user.getStaffHotelCode(),
+                user.getRoles().iterator().next().getCode());
     }
 }

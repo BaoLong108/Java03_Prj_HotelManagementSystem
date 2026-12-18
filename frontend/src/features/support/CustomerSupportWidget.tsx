@@ -12,7 +12,7 @@ import { useSupportSocket } from './useSupportSocket'
 import { useSupportThreads } from './useSupportThreads'
 import './support.css'
 
-const welcome = 'Xin chào! Tôi có thể giúp bạn tìm phòng, kiểm tra giá và giải đáp thắc mắc về khách sạn. Bạn cũng có thể yêu cầu gặp nhân viên hỗ trợ.'
+const welcome = 'Xin chào! Tôi có thể giúp bạn tìm phòng, kiểm tra giá và giải đáp thắc mắc về khách sạn. Bạn cũng có thể yêu cầu gặp nhân viên CSKH.'
 const intentKey = 'hotel-pms.support-intent'
 type AskAction = 'CHAT' | 'ROOMS' | 'POLICY' | 'BOOKINGS'
 
@@ -24,7 +24,7 @@ export function CustomerSupportWidget() {
   const { status, user } = useAuth()
   // Keep the pending question in memory only while navigating through login.
   const [guestQuestion, setGuestQuestion] = useState<MessageDraft>()
-  if (status === 'loading') return null
+  if (status === 'loading' || (user && !user.roles.includes('CUSTOMER'))) return null
   const identity = user?.roles.includes('CUSTOMER') ? user.email : undefined
   return <Widget key={identity ?? 'guest'} identity={identity} pendingQuestion={guestQuestion} setGuestQuestion={setGuestQuestion} />
 }
@@ -228,7 +228,7 @@ function Widget({ identity, pendingQuestion, setGuestQuestion }: {
             <button onClick={() => setSearch(true)}>Xem giá phòng</button>
             <button disabled={sending} onClick={() => void send('Giờ nhận phòng và trả phòng là mấy giờ?', 'POLICY')}>Giờ nhận / trả phòng</button>
             <button disabled={sending} onClick={showBookings}>Kiểm tra đơn đặt phòng</button>
-            {!offer && intent !== 'staff' && <button disabled={changing} onClick={() => void handoff()}>Gặp nhân viên</button>}
+            {!offer && intent !== 'staff' && <button disabled={changing} onClick={() => void handoff()}>Gặp nhân viên CSKH</button>}
           </div>}
           {search && aiMode && <form className="support-stay" onSubmit={roomSearch}>
             <Field label="Ngày đến" type="date" name="arrival" min={hotelToday()} required />

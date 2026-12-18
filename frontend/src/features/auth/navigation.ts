@@ -12,15 +12,22 @@ export function safeReturnPath(value: unknown): string | undefined {
   return url.pathname + url.search + url.hash
 }
 
+export function workspaceHome(roles: readonly Role[]) {
+  return roles.includes('STAFF') || roles.includes('ADMIN') ? '/staff' : roles.includes('CSKH') ? '/staff/support' : undefined
+}
+
 export function loginDestination(roles: readonly Role[], from: unknown): string {
   const requested = safeReturnPath(from)
-  const isStaff = roles.some((role) => role === 'STAFF' || role === 'ADMIN')
+  const home = workspaceHome(roles)
   if (requested) {
     const pathname = requested.split(/[?#]/)[0]
+    if (/^\/(staff\/support|admin\/reviews)\/?$/i.test(pathname)) {
+      return roles.includes('ADMIN') || roles.includes('CSKH') ? requested : '/403'
+    }
     if (/^\/admin(\/|$)/i.test(pathname) && !roles.includes('ADMIN')) return '/403'
-    if (/^\/staff(\/|$)/i.test(pathname) && !isStaff) return '/403'
+    if (/^\/staff(\/|$)/i.test(pathname) && home !== '/staff') return home ?? '/403'
     // Operational accounts land in their workspace, or resume an allowed staff/admin page.
-    if (!isStaff || /^\/(staff|admin)(\/|$)/i.test(pathname)) return requested
+    if (!home || /^\/(staff|admin)(\/|$)/i.test(pathname)) return requested
   }
-  return isStaff ? '/staff/calendar' : '/'
+  return home === '/staff' ? '/staff/calendar' : home ?? '/'
 }

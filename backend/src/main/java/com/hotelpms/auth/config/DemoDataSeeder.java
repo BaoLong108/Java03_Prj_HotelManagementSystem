@@ -52,6 +52,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             seed(DemoAccountEmails.staff(hotel), hotel == Hotel.SH ? "Demo Staff" : "Demo Staff " + hotel, RoleCode.STAFF, hotel);
         }
         seed(DemoAccountEmails.ADMIN, "Demo Admin", RoleCode.ADMIN);
+        seed(DemoAccountEmails.CSKH, "Demo CSKH", RoleCode.CSKH);
     }
 
     private void seed(String email, String name, RoleCode code) {

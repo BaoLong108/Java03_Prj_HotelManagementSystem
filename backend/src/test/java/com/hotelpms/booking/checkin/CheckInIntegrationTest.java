@@ -789,9 +789,13 @@ class CheckInIntegrationTest {
                 .andExpect(jsonPath("$.items[0].bookingCode").doesNotExist()).andExpect(jsonPath("$.items[0].customerId").doesNotExist());
         mvc.perform(get(photo)).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
         assertThat(code(send(admin+"/reply",STAFF,Map.of("text","abc")))).isEqualTo(403);
+        assertThat(code(send(admin+"/visibility",STAFF,Map.of("hidden",true)))).isEqualTo(403);
+        jdbc.update("UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE code='CSKH') WHERE user_id=?", OTHER);
+        assertThat(code(send(admin+"/reply",OTHER,Map.of("text","CSKH đã tiếp nhận")))).isEqualTo(204);
+        mvc.perform(get(room)).andExpect(jsonPath("$.items[0].reply").value("CSKH đã tiếp nhận"));
         assertThat(code(send(admin+"/reply",ADMIN,Map.of("text","Cảm ơn")))).isEqualTo(204);
         mvc.perform(get(room)).andExpect(jsonPath("$.items[0].reply").value("Cảm ơn"));
-        assertThat(code(send(admin+"/visibility",ADMIN,Map.of("hidden",true)))).isEqualTo(204);
+        assertThat(code(send(admin+"/visibility",OTHER,Map.of("hidden",true)))).isEqualTo(204);
         mvc.perform(get(room)).andExpect(jsonPath("$.count").value(0)).andExpect(jsonPath("$.items").isEmpty());
         mvc.perform(get(photo)).andExpect(status().isNotFound());
         mvc.perform(get(BOOKING+"/review").header("Authorization",auth(CUSTOMER))).andExpect(jsonPath("$[0].hidden").value(true));

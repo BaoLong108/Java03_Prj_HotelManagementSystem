@@ -21,6 +21,7 @@ function PageControls({ page, hasNext, change }: {
 
 const actions = { CREATED: 'Tạo tài khoản', LOCKED: 'Khóa tài khoản', UNLOCKED: 'Mở khóa' }
 export function StaffAccountsPanel() {
+  const [role, setRole] = useState<StaffAccount['role']>('STAFF')
   const [tab, setTab] = useState<'accounts' | 'audit'>('accounts')
   const [page, setPage] = useState(0)
   const [reload, setReload] = useState(0)
@@ -58,12 +59,13 @@ export function StaffAccountsPanel() {
     try {
       await operationsApi.createStaff({
         email: String(fields.get('email') ?? '').trim(),
-        hotelCode: String(fields.get('hotelCode')),
+        role,
+        hotelCode: role === 'STAFF' ? String(fields.get('hotelCode')) : undefined,
         fullName: String(fields.get('fullName') ?? '').trim(),
         password: String(fields.get('password') ?? ''),
       })
       form.reset()
-      setNotice('Đã tạo tài khoản nhân viên.')
+      setNotice(role === 'CSKH' ? 'Đã tạo tài khoản CSKH.' : 'Đã tạo tài khoản nhân viên.')
       refresh(0)
     } catch (reason) { setError(errorMessage(reason)) }
     finally { setBusy(false) }
@@ -85,24 +87,30 @@ export function StaffAccountsPanel() {
   const result = tab === 'accounts' ? data : events
   return <Card className="table-card">
     <h2>Quản lý nhân viên</h2>
-    <p className="small muted">Mỗi tài khoản Staff chỉ quản lý phòng và kỳ nghỉ tại một khách sạn. Hãy chọn đúng cơ sở trước khi tạo tài khoản.</p>
+    <p className="small muted">Lễ tân phụ trách một cơ sở. CSKH trả lời tin nhắn và quản lý đánh giá của khách trên toàn chuỗi.</p>
     <Tabs label="Quản lý nhân viên" items={[{ value: 'accounts', label: 'Tài khoản' }, { value: 'audit', label: 'Nhật ký' }]}
       value={tab} onChange={next => { if (next !== tab && !busy) { setTab(next); refresh(0) } }} />
     {notice && <Alert tone="success">{notice}</Alert>}
     {error && <Alert>{error} <Button variant="ghost" disabled={busy} onClick={() => refresh()}>Tải lại</Button></Alert>}
     {tab === 'accounts' && <form onSubmit={create} className="form-fields">
       <Field label="Họ và tên nhân viên" name="fullName" required maxLength={150} disabled={busy} />
-      <label className="field">Khách sạn phụ trách<select name="hotelCode" required disabled={busy}>
-        {hotels.map(h => <option key={h.code} value={h.code}>{h.city} · {h.name}</option>)}
+      <label className="field">Vai trò<select name="role" value={role} disabled={busy}
+        onChange={event => setRole(event.target.value === 'CSKH' ? 'CSKH' : 'STAFF')}>
+        <option value="STAFF">Staff · Lễ tân</option>
+        <option value="CSKH">CSKH · Chăm sóc khách hàng</option>
       </select></label>
+      {role === 'STAFF' && <label className="field">Khách sạn phụ trách<select name="hotelCode" required disabled={busy}>
+        {hotels.map(h => <option key={h.code} value={h.code}>{h.city} · {h.name}</option>)}
+      </select></label>}
       <Field label="Email nhân viên" name="email" type="email" required maxLength={255} disabled={busy} />
       <Field label="Mật khẩu ban đầu" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} />
-      <Button type="submit" busy={busy}>Tạo tài khoản Staff</Button>
+      <Button type="submit" busy={busy}>Tạo tài khoản {role === 'CSKH' ? 'CSKH' : 'Staff'}</Button>
     </form>}
     {!error && !result && <LoadingState />}
-    {tab === 'accounts' && data && <DataTable caption="Tài khoản nhân viên" columns={['Nhân viên', 'Email', 'Khách sạn', 'Trạng thái', 'Thao tác']}
+    {tab === 'accounts' && data && <DataTable caption="Tài khoản nhân viên" columns={['Nhân viên', 'Email', 'Vai trò và phạm vi', 'Trạng thái', 'Thao tác']}
       empty="Chưa có tài khoản nhân viên.">
-      {data.items.length ? data.items.map(account => <tr key={account.id}><td>{account.fullName}</td><td>{account.email}</td><td>{hotelFor(account.hotelCode).name}</td>
+      {data.items.length ? data.items.map(account => <tr key={account.id}><td>{account.fullName}</td><td>{account.email}</td>
+        <td>{account.role === 'CSKH' ? 'CSKH · Toàn chuỗi' : 'Staff · ' + hotelFor(account.hotelCode).name}</td>
         <td><Badge tone={account.active ? 'success' : 'neutral'}>{account.active ? 'Đang hoạt động' : 'Đã khóa'}</Badge></td>
         <td><Button variant="secondary" disabled={busy} onClick={() => void toggle(account)}>{account.active ? 'Khóa' : 'Mở khóa'}</Button></td>
       </tr>) : undefined}

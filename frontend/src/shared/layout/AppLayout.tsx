@@ -2,6 +2,7 @@ import { startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../features/auth/AuthProvider'
 import { roleLabels } from '../../features/auth/types'
+import { workspaceHome } from '../../features/auth/navigation'
 import { CustomerSupportWidget } from '../../features/support/CustomerSupportWidget'
 import { Button, ConfirmDialog, Dialog, useToast } from '../ui'
 import { hotelFor, hotels } from '../../features/rooms/hotels'
@@ -30,8 +31,8 @@ const titles: Record<string, string> = {
   '/admin/members': 'Thành viên & chính sách', '/admin/settings': 'Cài đặt', '/ui-kit': 'Thư viện giao diện', '/403': 'Không đủ quyền',
 }
 
-export function Brand({ workspace = false }: { workspace?: boolean }) {
-  return <Link to={workspace ? '/staff' : '/'} className="brand" aria-label={workspace ? 'Hotel PMS — Vận hành' : 'Hotel PMS — Trang chủ'}>
+export function Brand({ workspace = false, home = '/staff' }: { workspace?: boolean; home?: string }) {
+  return <Link to={workspace ? home : '/'} className="brand" aria-label={workspace ? 'Hotel PMS — Vận hành' : 'Hotel PMS — Trang chủ'}>
     <span className="brand-mark"><Icon name="building" size={24} /></span><span>hotel<span className="brand-accent">pms</span><small>{workspace ? 'PROPERTY WORKSPACE' : 'A LITTLE SPACE. A BETTER STAY.'}</small></span></Link>
 }
 
@@ -86,13 +87,14 @@ export function AccountMenu() {
   if (!auth.user) return <><Link className="button button--secondary button--small" to="/login"><Icon name="user" size={16} />Đăng nhập</Link>
     <Link className="button button--ghost button--small" to="/register">Đăng ký</Link></>
   const user = auth.user
+  const home = workspaceHome(user.roles)
   return <><details ref={details} className="account-menu" onKeyDown={(event) => { if (event.key === 'Escape') { details.current?.removeAttribute('open'); details.current?.querySelector('summary')?.focus() } }}>
     <summary aria-label={`Tài khoản ${user.fullName}`}><span className="avatar">{user.fullName.slice(0, 1).toLocaleUpperCase('vi')}</span><span className="account-label">{user.fullName.split(' ').at(-1)}</span><Icon name="down" size={14} /></summary>
     <div className="account-dropdown"><strong>{user.fullName}</strong><p className="small muted">{user.roles.map((role) => roleLabels[role]).join(' · ')}</p>
       <Link to="/account"><Icon name="user" size={17} />Tài khoản của tôi</Link>
       {user.roles.includes('CUSTOMER') && <><Link to="/my-bookings"><Icon name="calendar" size={17} />Kỳ nghỉ của tôi</Link>
         <Link to="/account/transactions"><Icon name="wallet" size={17} />Lịch sử giao dịch</Link></>}
-      {user.roles.some((role) => role === 'STAFF' || role === 'ADMIN') && <Link to="/staff"><Icon name="grid" size={17} />Không gian quản lý</Link>}
+      {home && <Link to={home}><Icon name="grid" size={17} />Không gian quản lý</Link>}
       <button onClick={() => { details.current?.removeAttribute('open'); setConfirm(true) }}><Icon name="logout" size={17} />Đăng xuất</button>
     </div>
   </details><ConfirmDialog open={confirm} title="Đăng xuất tài khoản?" description="Bạn có thể đăng nhập lại bất cứ lúc nào để tiếp tục quản lý kỳ nghỉ." confirmLabel="Đăng xuất" onClose={() => setConfirm(false)}
@@ -120,7 +122,7 @@ export function AppLayout() {
   </div>
 }
 
-type NavItem = { to: string; label: string; icon: IconName; admin?: boolean }
+type NavItem = { to: string; label: string; icon: IconName; admin?: boolean; care?: boolean }
 const workspaceNav: NavItem[] = [
   { to: '/staff', label: 'Tổng quan', icon: 'grid' }, { to: '/staff/bookings', label: 'Đặt phòng', icon: 'calendar' },
   { to: '/staff/calendar', label: 'Lịch phòng', icon: 'clock' }, { to: '/staff/rooms', label: 'Sơ đồ tầng', icon: 'bed' },
@@ -130,11 +132,11 @@ const workspaceNav: NavItem[] = [
   { to: '/staff/services', label: 'Dịch vụ & chi phí', icon: 'wallet' },
   { to: '/staff/check-in-requests', label: 'Yêu cầu nhận phòng', icon: 'key' },
   { to: '/staff/room-blocks', label: 'Chặn và mở phòng', icon: 'settings' },
-  { to: '/staff/support', label: 'Hỗ trợ khách hàng', icon: 'users' },
+  { to: '/staff/support', label: 'Hỗ trợ khách hàng', icon: 'users', care: true },
   { to: '/admin', label: 'Quản trị', icon: 'shield', admin: true }, { to: '/admin/rooms', label: 'Danh mục phòng', icon: 'building', admin: true },
   { to: '/admin/rate-calendar', label: 'Lịch giá phòng', icon: 'calendar', admin: true },
   { to: '/admin/service-menu', label: 'Danh mục dịch vụ', icon: 'grid', admin: true },
-  { to: '/admin/reviews', label: 'Đánh giá của khách', icon: 'users', admin: true },
+  { to: '/admin/reviews', label: 'Đánh giá của khách', icon: 'users', care: true },
   { to: '/admin/analytics', label: 'Phân tích doanh thu', icon: 'chart', admin: true },
   { to: '/admin/booking-export', label: 'Xuất lịch đặt phòng', icon: 'download', admin: true },
   { to: '/admin/payment-reconciliation', label: 'Đối soát thanh toán', icon: 'wallet', admin: true },
@@ -159,7 +161,9 @@ export function StaffLayout() {
       })
     }
   }, [canManage])
-  const items = workspaceNav.filter((item) => canManage && (!item.admin || user?.roles.includes('ADMIN')))
+  const home = workspaceHome(user?.roles ?? [])
+  const items = workspaceNav.filter(item => user?.roles.includes('ADMIN') ||
+    (item.care ? user?.roles.includes('CSKH') : !item.admin && canManage))
   useEffect(() => { setMobile(false); setSearchOpen(false); setQuery('') }, [location.pathname])
   const nav = <nav className="sidebar-nav" aria-label="Quản lý khách sạn">{items.map((item) => <NavLink to={item.to} end key={item.to} title={collapsed ? item.label : undefined}><Icon name={item.icon} /><span>{item.label}</span></NavLink>)}</nav>
   return <div className={`workspace-shell ${collapsed ? 'workspace-shell--collapsed' : ''}`}>{canManage && <>
@@ -167,9 +171,9 @@ export function StaffLayout() {
       <link rel="apple-touch-icon" href="/desk-192.png" />
       <meta name="theme-color" content="#193840" />
     </>}<a href="#main-content" className="skip-link">Đến nội dung chính</a>
-    <aside className="sidebar"><Brand workspace /><div className="property-label"><span className="property-tile"><Icon name="building" /></span><div><strong>{property ? 'SmartHotel ' + property.name : 'SmartHotel'}</strong><small>{property?.city ?? 'Tất cả cơ sở'}</small></div></div><p className="nav-caption">KHÔNG GIAN LÀM VIỆC</p>{nav}
+    <aside className="sidebar"><Brand workspace home={home} /><div className="property-label"><span className="property-tile"><Icon name="building" /></span><div><strong>{property ? 'SmartHotel ' + property.name : 'SmartHotel'}</strong><small>{property?.city ?? 'Tất cả cơ sở'}</small></div></div><p className="nav-caption">KHÔNG GIAN LÀM VIỆC</p>{nav}
       <div className="sidebar-bottom"><Link to="/" className="sidebar-return"><Icon name="arrow" size={18} /><span>Về website khách sạn</span></Link><button className="collapse-button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} aria-expanded={!collapsed}><Icon name="panel" /><span>Thu gọn</span></button></div></aside>
-    <div className="workspace"><header className="workspace-header"><div className="breadcrumb"><button className="icon-button mobile-only" aria-label="Mở menu quản lý" onClick={() => setMobile(true)}><Icon name="menu" /></button><Link to="/staff" className="breadcrumb-root">{property?.name ?? 'Không gian quản lý'}</Link><span className="breadcrumb-slash">/</span><span>{titles[location.pathname] ?? (location.pathname.startsWith('/admin/members/') ? 'Hồ sơ khách hàng' : 'Trang')}</span></div>
+    <div className="workspace"><header className="workspace-header"><div className="breadcrumb"><button className="icon-button mobile-only" aria-label="Mở menu quản lý" onClick={() => setMobile(true)}><Icon name="menu" /></button><Link to={home ?? '/'} className="breadcrumb-root">{property?.name ?? (home === '/staff/support' ? 'CSKH' : 'Không gian quản lý')}</Link><span className="breadcrumb-slash">/</span><span>{titles[location.pathname] ?? (location.pathname.startsWith('/admin/members/') ? 'Hồ sơ khách hàng' : 'Trang')}</span></div>
       <div className="header-actions"><button className="workspace-search" onClick={() => setSearchOpen(true)} aria-label="Tìm công cụ"><Icon name="search" size={17} /><span>Tìm công cụ…</span></button><AccountMenu /></div></header>
       <main id="main-content" className="main-content" tabIndex={-1}>
         {hotel && !resolving && <div className="hotel-view">

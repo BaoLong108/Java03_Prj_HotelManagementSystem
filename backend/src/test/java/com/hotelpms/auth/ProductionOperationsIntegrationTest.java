@@ -108,7 +108,9 @@ class ProductionOperationsIntegrationTest {
         long id = json.readTree(created).get("id").asLong();
         String staff = login(email, "StaffFixturePassword123!");
         mvc.perform(get(DASHBOARD).header("Authorization", staff)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.arrivals").isNumber()).andExpect(jsonPath("$.waitingConversations").isNumber());
+                .andExpect(jsonPath("$.arrivals").isNumber()).andExpect(jsonPath("$.waitingConversations").doesNotExist());
+        mvc.perform(get(DASHBOARD).header("Authorization", admin)).andExpect(jsonPath("$.waitingConversations").isNumber());
+        mvc.perform(get("/api/v1/staff/support/conversations").header("Authorization", staff)).andExpect(status().isForbidden());
         mvc.perform(get(STAFF).header("Authorization", staff)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/payment-reconciliation").header("Authorization", staff))
                 .andExpect(status().isForbidden());
@@ -126,6 +128,33 @@ class ProductionOperationsIntegrationTest {
                 .andExpect(jsonPath("$.items[2].action").value("CREATED"));
         mvc.perform(get(DASHBOARD).header("Authorization", login(email, "StaffFixturePassword123!")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminCanProvisionCustomerCareWithoutGrantingFrontDeskOrAdminAccess() throws Exception {
+        String admin = operator();
+        var details = Map.of("fullName", "QA Support", "email", "support-operation@example.test",
+                "password", "SupportFixturePassword123!", "role", "CSKH");
+        mvc.perform(post(STAFF).header("Authorization", admin).contentType("application/json")
+                .content(json.writeValueAsString(details).replace("CSKH", "ADMIN"))).andExpect(status().isBadRequest());
+        var created = mvc.perform(post(STAFF).header("Authorization", admin).contentType("application/json")
+                .content(json.writeValueAsString(details))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("CSKH")).andExpect(jsonPath("$.hotelCode").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("id").asLong();
+        String care = login(details.get("email"), details.get("password"));
+        mvc.perform(get(STAFF).header("Authorization", admin)).andExpect(jsonPath("$.items[?(@.role == 'CSKH')]").isNotEmpty());
+        for (String path : new String[]{STAFF, DASHBOARD, "/api/v1/staff/stays", "/api/v1/admin/service-menu",
+                "/api/v1/admin/support/faqs", "/api/v1/bookings", "/api/v1/admin/customers"}) {
+            mvc.perform(get(path).header("Authorization", care)).andExpect(status().isForbidden());
+        }
+        for (String path : new String[]{"/api/v1/staff/support/conversations", "/api/v1/admin/reviews"}) {
+            // The shared chat controller uses the servlet path to distinguish inbox from customer routes.
+            mvc.perform(get(path).servletPath(path).header("Authorization", care)).andExpect(status().isOk());
+        }
+        mvc.perform(patch(STAFF + "/" + id + "/active").header("Authorization", admin)
+                .contentType("application/json").content("{\"active\":false}")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/reviews").header("Authorization", care)).andExpect(status().isUnauthorized());
     }
 
     @Test

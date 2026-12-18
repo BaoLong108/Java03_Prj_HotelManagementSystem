@@ -45,7 +45,7 @@ import tools.jackson.databind.ObjectMapper;
 class SupportIntegrationTest {
     private static final String ORIGIN = "http://localhost:5173";
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    private static final long CUSTOMER = 98301, OTHER = 98302, STAFF = 98303, SECOND_STAFF = 98304, ADMIN = 98305;
+    private static final long CUSTOMER = 98301, OTHER = 98302, CARE = 98303, SECOND_CARE = 98304, ADMIN = 98305, RECEPTION = 98306;
     private static final String CUSTOMER_API = "/api/v1/support/conversations";
     private static final String STAFF_API = "/api/v1/staff/support/conversations";
     private static final String AI = "/api/v1/support/ai/message";
@@ -79,14 +79,27 @@ class SupportIntegrationTest {
         jdbc.update("DELETE FROM support_conversations");
         jdbc.update("DELETE FROM support_rate_windows");
         jdbc.update("DELETE FROM hotel_faqs WHERE updated_by IS NOT NULL");
-        for (long id : new long[]{CUSTOMER, OTHER, STAFF, SECOND_STAFF, ADMIN}) {
+        for (long id : new long[]{CUSTOMER, OTHER, CARE, SECOND_CARE, ADMIN, RECEPTION}) {
             jdbc.update("INSERT INTO app_users(id,email,password_hash,full_name) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
                     id, "support-" + id + "@test.invalid", "unused", "Support Test " + id);
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=? ON CONFLICT DO NOTHING",
-                    id, id == ADMIN ? "ADMIN" : id == STAFF || id == SECOND_STAFF ? "STAFF" : "CUSTOMER");
+                    id, id == ADMIN ? "ADMIN" : id == RECEPTION ? "STAFF" : id == CARE || id == SECOND_CARE ? "CSKH" : "CUSTOMER");
         }
         for (long id : new long[]{CUSTOMER, OTHER}) {
             jdbc.update("INSERT INTO customer_profiles(user_id) VALUES(?) ON CONFLICT DO NOTHING", id);
+        }
+    }
+
+    @Test
+    void receptionCannotUseTheInboxOrAuthenticateAsASupportAgent() throws Exception {
+        long id = open();
+        assertThat(call("POST", CUSTOMER_API + "/" + id + "/request-staff", CUSTOMER, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", STAFF_API, RECEPTION, null).statusCode()).isEqualTo(403);
+        assertThat(call("POST", STAFF_API + "/" + id + "/claim", RECEPTION, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", STAFF_API, ADMIN, null).statusCode()).isEqualTo(200);
+        try (var desk = connect()) {
+            desk.send(Map.of("type", "auth", "token", token(RECEPTION)));
+            assertThat(desk.closed.get(6, TimeUnit.SECONDS)).isEqualTo(1008);
         }
     }
 
@@ -100,14 +113,14 @@ class SupportIntegrationTest {
         var faq = Map.of("category", "Tiện ích", "question", "Phòng thử nghiệm ngày 19/11 có ghế massage?",
                 "answer", "Có ghế massage QA.", "active", true);
         assertThat(call("POST", FAQ, 0, faq).statusCode()).isEqualTo(401);
-        for (long actor : new long[]{STAFF, CUSTOMER}) assertThat(call("POST", FAQ, actor, faq).statusCode()).isEqualTo(403);
+        for (long actor : new long[]{CARE, CUSTOMER}) assertThat(call("POST", FAQ, actor, faq).statusCode()).isEqualTo(403);
         SetDates dates = new SetDates(LocalDate.now().plusDays(12));
         var created = call("POST", FAQ, ADMIN, faq);
         assertThat(created.statusCode()).isEqualTo(201);
         long faqId = tree(created).path("id").asLong();
         assertThat(ask(0, Map.of("text", faq.get("question"))).path("faqId").asLong()).isEqualTo(faqId);
         var disabled = Map.of("category", "Tiện ích", "question", faq.get("question"), "answer", "Đã sửa", "active", false);
-        for (long actor : new long[]{0, STAFF, CUSTOMER}) {
+        for (long actor : new long[]{0, CARE, CUSTOMER}) {
             assertThat(call("PUT", FAQ + "/" + faqId, actor, disabled).statusCode()).isEqualTo(actor == 0 ? 401 : 403);
         }
         assertThat(call("PUT", FAQ + "/" + faqId, ADMIN, disabled).statusCode()).isEqualTo(200);
@@ -203,7 +216,7 @@ class SupportIntegrationTest {
         org.mockito.Mockito.doReturn(new ConciergeProvider.Decision("clarify", json.readTree("{\"topic\": \"STAY\"}")))
                 .when(provider).decide(anyString(), anyList(), anyList(), anyString());
         assertThat(ask(0, Map.of("text", "Hiện có phòng nào?")).path("source").asString()).isEqualTo("LIVE_AI");
-        // A separate customer request waits while Staff takes ownership of the persisted conversation.
+        // A separate customer request waits while a CSKH agent takes ownership of the persisted conversation.
         var blocked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         org.mockito.Mockito.doAnswer(invocation -> {
@@ -217,7 +230,7 @@ class SupportIntegrationTest {
         try {
             assertThat(blocked.await(6, TimeUnit.SECONDS)).isTrue();
             assertThat(call("POST", CUSTOMER_API + "/" + id + "/request-staff", CUSTOMER, null).statusCode()).isEqualTo(200);
-            assertThat(call("POST", STAFF_API + "/" + id + "/claim", STAFF, null).statusCode()).isEqualTo(200);
+            assertThat(call("POST", STAFF_API + "/" + id + "/claim", CARE, null).statusCode()).isEqualTo(200);
         } finally { release.countDown(); }
         assertThat(tree(pending.get(8, TimeUnit.SECONDS)).path("suppressed").asBoolean()).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM support_messages WHERE conversation_id=? AND sender='AI'", Long.class, id)).isZero();
@@ -259,12 +272,12 @@ class SupportIntegrationTest {
         assertThat(followup.path("suggestHandoff").asBoolean()).isFalse();
         assertOffer(ask(CUSTOMER, Map.of("conversationId", id, "clientId", UUID.randomUUID(), "text", "Có lớp dạy bơi không?")));
         assertThat(tree(call("GET", path, CUSTOMER, null)).path("status").asString()).isEqualTo("AI_ACTIVE");
-        assertThat(tree(call("GET", STAFF_API, STAFF, null)).isEmpty()).isTrue();
+        assertThat(tree(call("GET", STAFF_API, CARE, null)).isEmpty()).isTrue();
         var messages = tree(call("GET", path + "/messages", CUSTOMER, null));
         assertThat(messages.size()).isEqualTo(6);
         assertOffer(messages.path(5).path("details"));
         assertThat(call("POST", path + "/request-staff", OTHER, null).statusCode()).isEqualTo(404);
-        try (var agent = socket(STAFF)) {
+        try (var agent = socket(CARE)) {
             var first = async(() -> call("POST", path + "/request-staff", CUSTOMER, null));
             var second = async(() -> call("POST", path + "/request-staff", CUSTOMER, null));
             for (var result : List.of(first, second)) {
@@ -272,10 +285,10 @@ class SupportIntegrationTest {
             }
             agent.await("changed");
             assertThat(open()).isEqualTo(id);
-            assertThat(tree(call("GET", STAFF_API, STAFF, null)).size()).isEqualTo(1);
-            assertThat(tree(call("POST", staffPath + "/claim", STAFF, null)).path("status").asString()).isEqualTo("STAFF_ACTIVE");
+            assertThat(tree(call("GET", STAFF_API, CARE, null)).size()).isEqualTo(1);
+            assertThat(tree(call("POST", staffPath + "/claim", CARE, null)).path("status").asString()).isEqualTo("STAFF_ACTIVE");
             assertThat(tree(call("POST", path + "/request-staff", CUSTOMER, null)).path("status").asString()).isEqualTo("STAFF_ACTIVE");
-            var history = tree(call("GET", staffPath + "/messages", STAFF, null));
+            var history = tree(call("GET", staffPath + "/messages", CARE, null));
             assertThat(history.values()).extracting(m -> m.path("content").asString())
                     .containsExactlyElementsOf(messages.values().stream().map(m -> m.path("content").asString()).toList());
         }
@@ -322,19 +335,19 @@ class SupportIntegrationTest {
 
     @Test
     void realtimeMessageAuthorizationClaimOfflineRecoveryUnreadAndClose() throws Exception {
-        try (var customer = socket(CUSTOMER); var agent = socket(STAFF); var intruder = socket(OTHER)) {
+        try (var customer = socket(CUSTOMER); var agent = socket(CARE); var intruder = socket(OTHER)) {
             long id = open();
             String c = CUSTOMER_API + "/" + id, s = STAFF_API + "/" + id;
             assertThat(call("GET", c + "/messages", OTHER, null).statusCode()).isEqualTo(404);
             assertThat(call("POST", c + "/request-staff", CUSTOMER, null).statusCode()).isEqualTo(200);
             agent.await("changed");
-            assertThat(tree(call("GET", STAFF_API, STAFF, null)).path(0).path("id").asLong()).isEqualTo(id);
-            assertThat(tree(call("GET", s + "/messages", STAFF, null)).isEmpty()).isTrue();
-            var first = async(() -> call("POST", s + "/claim", STAFF, null));
-            var second = async(() -> call("POST", s + "/claim", SECOND_STAFF, null));
+            assertThat(tree(call("GET", STAFF_API, CARE, null)).path(0).path("id").asLong()).isEqualTo(id);
+            assertThat(tree(call("GET", s + "/messages", CARE, null)).isEmpty()).isTrue();
+            var first = async(() -> call("POST", s + "/claim", CARE, null));
+            var second = async(() -> call("POST", s + "/claim", SECOND_CARE, null));
             int a = first.get(8, TimeUnit.SECONDS).statusCode(), b = second.get(8, TimeUnit.SECONDS).statusCode();
             assertThat(java.util.List.of(a, b)).containsExactlyInAnyOrder(200, 409);
-            long assigned = a == 200 ? STAFF : SECOND_STAFF, rejected = assigned == STAFF ? SECOND_STAFF : STAFF;
+            long assigned = a == 200 ? CARE : SECOND_CARE, rejected = assigned == CARE ? SECOND_CARE : CARE;
             try (var assignee = socket(assigned)) {
                 var send = Map.of("type", "send", "conversationId", id, "content", "Xin hỏi về kỳ nghỉ", "clientId", UUID.randomUUID());
                 intruder.send(send);
@@ -379,14 +392,14 @@ class SupportIntegrationTest {
         long id = open();
         String c = CUSTOMER_API + "/" + id, s = STAFF_API + "/" + id;
         assertThat(call("POST", c + "/request-staff", CUSTOMER, null).statusCode()).isEqualTo(200);
-        assertThat(call("POST", s + "/claim", STAFF, null).statusCode()).isEqualTo(200);
+        assertThat(call("POST", s + "/claim", CARE, null).statusCode()).isEqualTo(200);
         assertThat(call("GET", c + "/messages", 0, null).statusCode()).isEqualTo(401);
-        assertThat(call("POST", c + "/messages", STAFF, Map.of("clientId", UUID.randomUUID(), "content", "Invalid")).statusCode())
+        assertThat(call("POST", c + "/messages", CARE, Map.of("clientId", UUID.randomUUID(), "content", "Invalid")).statusCode())
                 .isEqualTo(403);
         try (var customerA = socket(CUSTOMER); var customerB = socket(CUSTOMER);
-             var staffA = socket(STAFF); var staffB = socket(STAFF); var outsider = socket(SECOND_STAFF);
+             var staffA = socket(CARE); var staffB = socket(CARE); var outsider = socket(SECOND_CARE);
              var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            outsider.send(Map.of("type", "send", "conversationId", id, "staff", true, "senderId", STAFF,
+            outsider.send(Map.of("type", "send", "conversationId", id, "staff", true, "senderId", CARE,
                     "clientId", UUID.randomUUID(), "content", "Không thể giả danh"));
             outsider.await("error");
             var gate = new CountDownLatch(1);
@@ -403,7 +416,7 @@ class SupportIntegrationTest {
                         UUID clientId = UUID.randomUUID();
                         ids.add(clientId);
                         client.send(Map.of("type", "send", "conversationId", id, "staff", staff,
-                                "senderId", staff ? CUSTOMER : STAFF, "content", batch + "-" + n, "clientId", clientId));
+                                "senderId", staff ? CUSTOMER : CARE, "content", batch + "-" + n, "clientId", clientId));
                     }
                     var messageIds = new ArrayList<Long>();
                     for (UUID clientId : ids) {
@@ -417,7 +430,7 @@ class SupportIntegrationTest {
                 }));
             }
             gate.countDown();
-            try (var anotherStaffTab = socket(STAFF)) {
+            try (var anotherStaffTab = socket(CARE)) {
                 assertThat(tree(call("GET", "/api/v1/support/status", 0, null)).path("staffOnline").asLong()).isEqualTo(2);
             }
             var messageIds = new ArrayList<Long>();
@@ -428,11 +441,11 @@ class SupportIntegrationTest {
             }
             assertThat(messageIds).hasSize(48).doesNotHaveDuplicates();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM support_messages WHERE conversation_id=? AND sender='STAFF' AND sender_id=?",
-                    Long.class, id, STAFF)).isEqualTo(24);
+                    Long.class, id, CARE)).isEqualTo(24);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM support_messages WHERE conversation_id=? AND sender='CUSTOMER' AND sender_id=?",
                     Long.class, id, CUSTOMER)).isEqualTo(24);
             assertThat(tree(call("GET", c, CUSTOMER, null)).path("unread").asLong()).isEqualTo(24);
-            assertThat(tree(call("GET", s, STAFF, null)).path("unread").asLong()).isEqualTo(24);
+            assertThat(tree(call("GET", s, CARE, null)).path("unread").asLong()).isEqualTo(24);
             var newest = tree(call("GET", c + "/messages", CUSTOMER, null));
             assertThat(newest.size()).isEqualTo(40);
             var older = tree(call("GET", c + "/messages?before=" + newest.path(0).path("id").asLong(), CUSTOMER, null));

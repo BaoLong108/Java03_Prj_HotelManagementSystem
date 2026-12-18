@@ -24,7 +24,7 @@ public class DailyBookingService {
     public record DailyResult(List<BookingRow> items, int limit, boolean truncated) { }
 
     public record Dashboard(java.time.LocalDate date, long arrivals, long departures, long activeHolds,
-            long pendingCheckIns, long blockedRooms, long waitingConversations) { }
+            long pendingCheckIns, long blockedRooms, Long waitingConversations) { }
 
     public Dashboard dashboard() {
         var now = Instant.now();
@@ -43,11 +43,12 @@ public class DailyBookingService {
                     (SELECT count(DISTINCT physical_room_id) FROM room_blocks
                      WHERE physical_room_id IN (SELECT id FROM physical_rooms WHERE room_type_id IN (SELECT id FROM inventory))
                        AND released_at IS NULL AND start_at <= ? AND end_at > ?) AS blocked_rooms,
-                    (SELECT count(*) FROM support_conversations WHERE status = 'WAITING_STAFF') AS waiting_conversations
+                    CASE WHEN ? THEN (SELECT count(*) FROM support_conversations WHERE status = 'WAITING_STAFF') END AS waiting_conversations
                 FROM bookings WHERE room_type_id IN (SELECT id FROM inventory)
                 """, (rs, row) -> new Dashboard(date, rs.getLong("arrivals"), rs.getLong("departures"),
                 rs.getLong("holds"), rs.getLong("pending_checkins"), rs.getLong("blocked_rooms"),
-                rs.getLong("waiting_conversations")), StaffHotel.current(), begin, end, begin, end, current, current, current, current);
+                rs.getObject("waiting_conversations", Long.class)), StaffHotel.current(), begin, end, begin, end,
+                current, current, current, current, StaffHotel.current() == null);
     }
 
     static Contact mask(String phone, String email) {

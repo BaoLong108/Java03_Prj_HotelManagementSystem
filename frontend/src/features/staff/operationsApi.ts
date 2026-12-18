@@ -3,9 +3,9 @@ import type { BookingStatus } from '../booking/types'
 
 export type StaffDashboard = {
   date: string; arrivals: number; departures: number; activeHolds: number; pendingCheckIns: number
-  blockedRooms: number; waitingConversations: number
+  blockedRooms: number; waitingConversations?: number | null
 }
-export type StaffAccount = { hotelCode?: string; id: number; fullName: string; email: string; active: boolean }
+export type StaffAccount = { role: 'STAFF' | 'CSKH'; hotelCode?: string; id: number; fullName: string; email: string; active: boolean }
 export type StaffEvent = {
   id: number; staffId: number; staffEmail: string; actorEmail: string; at: string
   action: 'CREATED' | 'LOCKED' | 'UNLOCKED'
@@ -22,7 +22,7 @@ const paymentPath = '/api/v1/admin/payment-reconciliation'
 export const operationsApi = {
   dashboard: (signal: AbortSignal) => apiRequest<StaffDashboard>('/api/v1/staff/dashboard', { signal }),
   staff: (page: number, signal: AbortSignal) => apiRequest<Page<StaffAccount>>(staffPath + '?page=' + page, { signal }),
-  createStaff: (body: { email: string; fullName: string; hotelCode: string; password: string }) =>
+  createStaff: (body: Omit<StaffAccount, 'id' | 'active'> & { password: string }) =>
     apiRequest<StaffAccount>(staffPath, { method: 'POST', body }),
   setStaffActive: (id: number, active: boolean) =>
     apiRequest<StaffAccount>(staffPath + '/' + id + '/active', { method: 'PATCH', body: { active } }),

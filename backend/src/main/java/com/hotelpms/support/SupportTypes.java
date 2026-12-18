@@ -14,7 +14,8 @@ final class SupportTypes {
         static Actor from(Authentication auth) {
             if (!(auth instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt)) return null;
             try {
-                return new Actor(Long.parseLong(jwt.getName()), role(auth, "CUSTOMER"), role(auth, "STAFF") || role(auth, "ADMIN"));
+                // The chat protocol still calls the operator "staff" for existing clients and history.
+                return new Actor(Long.parseLong(jwt.getName()), role(auth, "CUSTOMER"), role(auth, "CSKH") || role(auth, "ADMIN"));
             } catch (NumberFormatException e) { return null; }
         }
 
